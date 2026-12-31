@@ -8,12 +8,12 @@ import { useT } from '../i18n';
 import { DotPill, DotTitle, dotText, useDot } from './onboarding/kit';
 import { Cta, FlowTop } from './onboarding/Flow';
 import { useWelcomeScale, WelcomeFrame } from './onboarding/Onboarding';
-import { chooseUsername, cleanUsername, continueAsGuest, EMAIL_RE, PASSWORD_MIN, resendCode, resetFinish, resetStart, signIn, signInEmail, signInWithGoogle, signUp, USERNAME_RE, usernameExists, verifyCode } from '../data/auth';
+import { chooseUsername, cleanUsername, continueAsGuest, EMAIL_RE, PASSWORD_MIN, resendCode, resetFinish, resetStart, signIn, signInEmail, signUp, USERNAME_RE, usernameExists, verifyCode } from '../data/auth';
 import { Tap } from '../components/Tap';
 
 // Sign-in screen (first launch, or after Sign out). 27/11: redesigned as the first welcome screen — Pop Lilac poster
 // "PLAY WHAT [YOU] LOVE" with the ZYX sticker and a big record on the right; always this look, whatever the theme.
-//  - 3 choices: Google, a ZYX account, guest
+//  - Sign in with an RZM account or continue as a guest.
 // ZYX account: username → existing: password; new: "create a new account?" → Gmail + password twice → 6-digit code
 // preview: opened from the admin screen; the buttons only move on, nothing signs in or out.
 
@@ -21,7 +21,7 @@ const TEXT = '#0E0E0E';
 const SUB = 'rgba(17,17,17,0.65)';
 const RED = '#B3261E';
 
-// verify: nhập mã 6 số gửi về Gmail. pick: đăng nhập Google lần đầu, chọn username
+// verify: email confirmation code. pick: choose a username for an account without one.
 // forgot: the code sent to the account's email + a new password (11/12)
 type Step = 'choose' | 'username' | 'login' | 'signup' | 'verify' | 'pick' | 'forgot';
 
@@ -182,21 +182,6 @@ export function AuthScreen({ onDone, preview, onBack }: { onDone: () => void; pr
     else setError(r.kind === 'soon' ? t('flow.reset.soon') : errText('unknown'));
   };
 
-  // Google
-  const google = async () => {
-    if (preview) return onDone();
-    if (busy) return;
-    setNote(null);
-    setBusy(true);
-    const r = await signInWithGoogle();
-    setBusy(false);
-    if (r === 'ok') onDone();
-    else if (r === 'pickUsername') {
-      setUsername('');
-      setError(null);
-      setStep('pick');
-    } else setNote(r === 'cancelled' ? t('flow.signin.googleFail') : errText(r)); // 11/12: a sign-in that never came back used to fail silently
-  };
   const pick = async () => {
     if (!USERNAME_RE.test(username)) return setError(t('auth.badUsername'));
     setBusy(true);
@@ -254,13 +239,6 @@ export function AuthScreen({ onDone, preview, onBack }: { onDone: () => void; pr
               <FlowTop at={1} onBack={onBack} />
               <DotTitle size={46 * scale}>{t('flow.signin.title')}</DotTitle>
               <Text style={[styles.sub, dotText(14), { color: d.t2 }]}>{t('flow.signin.sub')}</Text>
-
-              <DotPill label={t('flow.signin.google')} onPress={google} icon={<Ionicons name="logo-google" size={19} color={d.ink} />} disabled={busy} />
-              <View style={styles.or}>
-                <View style={[styles.orLine, { backgroundColor: d.line }]} />
-                <Text style={[dotText(13), { color: d.t2 }]}>{t('flow.signin.or')}</Text>
-                <View style={[styles.orLine, { backgroundColor: d.line }]} />
-              </View>
 
               <View style={[styles.field, d.well]}>
                 <TextInput
@@ -366,9 +344,8 @@ export function AuthScreen({ onDone, preview, onBack }: { onDone: () => void; pr
               )}
 
               {step === 'forgot' && field(pass, setPass, t('flow.reset.newPass'), 'lock-closed-outline', { secure: true, onSubmit: changePassword })}
-              {step === 'forgot' && <Text style={[styles.hint, dotText(13), { color: d.t2 }]}>{t('flow.reset.google')}</Text>}
 
-              {/* First Google sign-in: choose a username */}
+              {/* Choose a username when an existing account does not have one yet. */}
               {step === 'pick' && <Text style={[styles.hint, dotText(15), { color: d.ink }]}>{t('auth.pickBody')}</Text>}
               {step === 'pick' && field(username, (v) => setUsername(cleanUsername(v)), t('auth.username'), 'at', { onSubmit: pick, autoFocus: true })}
 
@@ -389,7 +366,7 @@ export function AuthScreen({ onDone, preview, onBack }: { onDone: () => void; pr
 
               {step === 'signup' && (
                 <>
-                  {field(email, setEmail, 'Gmail', 'mail-outline', { email: true, autoFocus: true })}
+                  {field(email, setEmail, t('auth.email'), 'mail-outline', { email: true, autoFocus: true })}
                   {field(pass, setPass, t('auth.password'), 'lock-closed-outline', { secure: true })}
                   {field(pass2, setPass2, t('auth.password2'), 'lock-closed-outline', { secure: true, onSubmit: create })}
                 </>
@@ -456,8 +433,6 @@ export function AuthScreen({ onDone, preview, onBack }: { onDone: () => void; pr
 
 const styles = StyleSheet.create({
   sub: { color: '#1D1730', fontSize: 13.5, lineHeight: 19, marginTop: 9, marginBottom: 16 },
-  or: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, marginBottom: 12 },
-  orLine: { flex: 1, height: StyleSheet.hairlineWidth },
   link: { textDecorationLine: 'underline' },
   back: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start' },
   hint: { color: TEXT, fontSize: 15, lineHeight: 21, fontWeight: '600' },

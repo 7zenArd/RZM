@@ -8,7 +8,6 @@ import { log } from './applog';
 //  - đăng nhập bằng USERNAME: hỏi server "username này + mật khẩu này đúng không" (hàm login_email),
 //    đúng thì server trả về Gmail để đăng nhập. Server không bao giờ trả Gmail của người khác khi sai mật khẩu
 //  - tạo tài khoản: server gửi MÃ 6 SỐ về Gmail (kèm lời chào mừng), nhập đúng mã mới tạo xong → Gmail chắc chắn có thật
-//  - Google: mở trang đăng nhập Google trong trình duyệt của app; lần đầu thì chọn username
 //  - Khách: không có tài khoản, chỉ nhớ trong máy là đã chọn Khách
 // Phiên đăng nhập được Supabase nhớ trong máy: lần sau mở app vào thẳng. Đăng xuất trong Cài đặt.
 // ---------------------------------------------------------------------------
@@ -151,45 +150,8 @@ export async function resendCode(email: string): Promise<'ok' | 'tooSoon' | Auth
   }
 }
 
-// ---- Đăng nhập Google: mở trang Google trong trình duyệt của app, đăng nhập xong Google gọi ngược về app (zyx://auth-callback)
-// 11/12: each app answers to its own link scheme (ZYX: zyx, ZYX Beta: zyx-beta, ZYX Lab: zyx-lab), set by the variant
-// scripts in scripts/ci. The redirect used to be zyx:// for all three, so on Android a Beta or Lab app never got the
-// answer back: the link went to the stable app, or nowhere, and sign-in looped. iOS was not affected, because its
-// sign-in sheet catches the link itself. The scheme is read from the installed app's id, which cannot drift from
-// what the app really registered. Supabase must list all three links under Authentication > URL Configuration.
-function oauthRedirect(): string {
-  let id = '';
-  try {
-    id = (require('expo-application') as typeof import('expo-application')).applicationId ?? '';
-  } catch {}
-  const scheme = id.endsWith('.zyx.lab') ? 'zyx-lab' : id.endsWith('.zyx.beta') ? 'zyx-beta' : 'zyx';
-  return `${scheme}://auth-callback`;
-}
-export const OAUTH_REDIRECT = oauthRedirect();
-
-// 'pickUsername': đăng nhập Google lần đầu, cần chọn username (chooseUsername)
-export async function signInWithGoogle(): Promise<'ok' | 'pickUsername' | 'cancelled' | AuthError> {
-  try {
-    const WebBrowser = require('expo-web-browser') as typeof import('expo-web-browser');
-    const { data, error } = await sb().auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: OAUTH_REDIRECT, skipBrowserRedirect: true },
-    });
-    if (error || !data?.url) return error && isNetwork(error) ? 'network' : 'unknown';
-    const res = await WebBrowser.openAuthSessionAsync(data.url, OAUTH_REDIRECT);
-    if (res.type !== 'success' || !res.url) return 'cancelled';
-    const code = new URL(res.url).searchParams.get('code');
-    if (!code) return 'unknown';
-    const ex = await sb().auth.exchangeCodeForSession(code);
-    if (ex.error || !ex.data.session) return ex.error && isNetwork(ex.error) ? 'network' : 'unknown';
-    return await finishOAuth();
-  } catch {
-    return 'network';
-  }
-}
-
-// Đã có phiên Google: có username rồi thì vào app, chưa có thì phải chọn
-async function finishOAuth(): Promise<'ok' | 'pickUsername' | AuthError> {
+// Finish an account sign-in, requesting a username if the profile lacks one.
+async function finishAccountSignIn(): Promise<'ok' | 'pickUsername' | AuthError> {
   const { data: u } = await sb().auth.getUser();
   const user = u.user;
   if (!user) return 'unknown';
@@ -222,7 +184,7 @@ export async function signInEmail(email: string, password: string): Promise<'ok'
       }
       return isNetwork(r.error) ? 'network' : 'wrong';
     }
-    return await finishOAuth();
+    return await finishAccountSignIn();
   } catch {
     return 'network';
   }
@@ -264,7 +226,7 @@ export async function chooseUsername(username: string): Promise<'ok' | 'taken' |
     if (data === 'taken') return 'taken';
     if (data === 'invalid') return 'invalid';
     if (data !== 'ok' && data !== 'already_set') return 'unknown';
-    const r = await finishOAuth();
+    const r = await finishAccountSignIn();
     return r === 'ok' ? 'ok' : r === 'pickUsername' ? 'unknown' : r;
   } catch {
     return 'network';
