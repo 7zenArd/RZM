@@ -58,16 +58,4 @@ language sql stable security invoker set search_path = public as $$
 $$;
 grant execute on function public.trending_top(text, int, int) to anon, authenticated;
 
--- Lịch chạy: mỗi ngày 02:23 UTC (09:23 giờ Việt Nam) gọi Edge Function
-create extension if not exists pg_cron;
-create extension if not exists pg_net;
-select cron.unschedule('zyx-trending-sync') where exists (select 1 from cron.job where jobname = 'zyx-trending-sync');
-select cron.schedule(
-  'zyx-trending-sync',
-  '23 2 * * *',
-  $$ select net.http_post(
-       url := 'https://ykekybcmliysyvqfyytx.supabase.co/functions/v1/trending-sync',
-       headers := '{"Content-Type": "application/json", "apikey": "sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT"}'::jsonb,
-       body := '{}'::jsonb
-     ) $$
-);
+-- No scheduler is installed here. Configure a protected RZM-owned sync job separately.

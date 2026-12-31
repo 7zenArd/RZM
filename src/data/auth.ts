@@ -150,6 +150,37 @@ export async function resendCode(email: string): Promise<'ok' | 'tooSoon' | Auth
   }
 }
 
+function oauthRedirect(): string {
+  let id = '';
+  try {
+    id = (require('expo-application') as typeof import('expo-application')).applicationId ?? '';
+  } catch {}
+  const scheme = id.endsWith('.zyx.lab') ? 'zyx-lab' : id.endsWith('.zyx.beta') ? 'zyx-beta' : 'zyx';
+  return `${scheme}://auth-callback`;
+}
+export const OAUTH_REDIRECT = oauthRedirect();
+
+// 'pickUsername': đăng nhập Google lần đầu, cần chọn username (chooseUsername)
+export async function signInWithGoogle(): Promise<'ok' | 'pickUsername' | 'cancelled' | AuthError> {
+  try {
+    const WebBrowser = require('expo-web-browser') as typeof import('expo-web-browser');
+    const { data, error } = await sb().auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: OAUTH_REDIRECT, skipBrowserRedirect: true },
+    });
+    if (error || !data?.url) return error && isNetwork(error) ? 'network' : 'unknown';
+    const res = await WebBrowser.openAuthSessionAsync(data.url, OAUTH_REDIRECT);
+    if (res.type !== 'success' || !res.url) return 'cancelled';
+    const code = new URL(res.url).searchParams.get('code');
+    if (!code) return 'unknown';
+    const ex = await sb().auth.exchangeCodeForSession(code);
+    if (ex.error || !ex.data.session) return ex.error && isNetwork(ex.error) ? 'network' : 'unknown';
+    return await finishAccountSignIn();
+  } catch {
+    return 'network';
+  }
+}
+
 // Finish an account sign-in, requesting a username if the profile lacks one.
 async function finishAccountSignIn(): Promise<'ok' | 'pickUsername' | AuthError> {
   const { data: u } = await sb().auth.getUser();

@@ -8,7 +8,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { createClient } = require('@supabase/supabase-js');
 
-const SUPABASE = 'https://ykekybcmliysyvqfyytx.supabase.co';
+const SUPABASE = process.env.RZM_LAB_SUPABASE_URL;
+if (!SUPABASE) throw new Error('RZM_LAB_SUPABASE_URL must point to a configured RZM Lab project');
 const BUCKET = 'lab-updates';
 const KEY = process.env.SUPABASE_SECRET_KEY;
 if (!KEY) {

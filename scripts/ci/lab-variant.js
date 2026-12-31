@@ -4,7 +4,8 @@
 // Bump RUNTIME (and build the Lab app again) whenever native code changes: a new library, permission, icon or name.
 const fs = require('fs');
 const RUNTIME = 'lab-1';
-const SUPABASE = 'https://ykekybcmliysyvqfyytx.supabase.co';
+const SUPABASE = process.env.RZM_LAB_SUPABASE_URL;
+if (!SUPABASE) throw new Error('RZM_LAB_SUPABASE_URL must point to a configured RZM Lab project');
 const j = JSON.parse(fs.readFileSync('app.json', 'utf8'));
 const e = j.expo;
 e.name = 'ZYX Lab';

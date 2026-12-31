@@ -8,7 +8,7 @@ import { useT } from '../i18n';
 import { DotPill, DotTitle, dotText, useDot } from './onboarding/kit';
 import { Cta, FlowTop } from './onboarding/Flow';
 import { useWelcomeScale, WelcomeFrame } from './onboarding/Onboarding';
-import { chooseUsername, cleanUsername, continueAsGuest, EMAIL_RE, PASSWORD_MIN, resendCode, resetFinish, resetStart, signIn, signInEmail, signUp, USERNAME_RE, usernameExists, verifyCode } from '../data/auth';
+import { chooseUsername, cleanUsername, continueAsGuest, EMAIL_RE, PASSWORD_MIN, resendCode, resetFinish, resetStart, signIn, signInEmail, signInWithGoogle, signUp, USERNAME_RE, usernameExists, verifyCode } from '../data/auth';
 import { Tap } from '../components/Tap';
 
 // Sign-in screen (first launch, or after Sign out). 27/11: redesigned as the first welcome screen — Pop Lilac poster
@@ -182,6 +182,21 @@ export function AuthScreen({ onDone, preview, onBack }: { onDone: () => void; pr
     else setError(r.kind === 'soon' ? t('flow.reset.soon') : errText('unknown'));
   };
 
+  // Google
+  const google = async () => {
+    if (preview) return onDone();
+    if (busy) return;
+    setNote(null);
+    setBusy(true);
+    const r = await signInWithGoogle();
+    setBusy(false);
+    if (r === 'ok') onDone();
+    else if (r === 'pickUsername') {
+      setUsername('');
+      setError(null);
+      setStep('pick');
+    } else setNote(r === 'cancelled' ? t('flow.signin.googleFail') : errText(r)); // 11/12: a sign-in that never came back used to fail silently
+  };
   const pick = async () => {
     if (!USERNAME_RE.test(username)) return setError(t('auth.badUsername'));
     setBusy(true);
@@ -239,6 +254,13 @@ export function AuthScreen({ onDone, preview, onBack }: { onDone: () => void; pr
               <FlowTop at={1} onBack={onBack} />
               <DotTitle size={46 * scale}>{t('flow.signin.title')}</DotTitle>
               <Text style={[styles.sub, dotText(14), { color: d.t2 }]}>{t('flow.signin.sub')}</Text>
+
+              <DotPill label={t('flow.signin.google')} onPress={google} icon={<Ionicons name="logo-google" size={19} color={d.ink} />} disabled={busy} />
+              <View style={styles.or}>
+                <View style={[styles.orLine, { backgroundColor: d.line }]} />
+                <Text style={[dotText(13), { color: d.t2 }]}>{t('flow.signin.or')}</Text>
+                <View style={[styles.orLine, { backgroundColor: d.line }]} />
+              </View>
 
               <View style={[styles.field, d.well]}>
                 <TextInput
@@ -432,6 +454,8 @@ export function AuthScreen({ onDone, preview, onBack }: { onDone: () => void; pr
 }
 
 const styles = StyleSheet.create({
+  or: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, marginBottom: 12 },
+  orLine: { flex: 1, height: StyleSheet.hairlineWidth },
   sub: { color: '#1D1730', fontSize: 13.5, lineHeight: 19, marginTop: 9, marginBottom: 16 },
   link: { textDecorationLine: 'underline' },
   back: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start' },
