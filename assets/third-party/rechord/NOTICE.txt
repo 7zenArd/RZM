@@ -1,0 +1,4 @@
+ReChord launcher icon
+Source: https://github.com/dabestakoh/ReChord/blob/f5a74cac31e1a5ea490cf20659e105699fca5d1f/app/src/main/ic_launcher-playstore.png
+Copyright and license: ReChord contributors; GNU General Public License v3.0, see LICENSE.txt.
+This image is used without modification.

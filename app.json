@@ -1,0 +1,111 @@
+{
+  "expo": {
+    "name": "RZM",
+    "slug": "zyx",
+    "version": "1.5.1",
+    "orientation": "default",
+    "icon": "./assets/third-party/rechord/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.nataa.zyx",
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "audio"
+        ],
+        "ITSAppUsesNonExemptEncryption": false,
+        "CADisableMinimumFrameDurationOnPhone": true
+      },
+      "icon": "./assets/third-party/rechord/icon.png"
+    },
+    "android": {
+      "predictiveBackGestureEnabled": false,
+      "package": "com.nataa.zyx",
+      "versionCode": 2,
+      "permissions": [
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
+      "icon": "./assets/third-party/rechord/icon.png"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "recordAudioAndroid": false
+        }
+      ],
+      "./plugins/withHighRefreshRate",
+      "./plugins/withRzmHomeGlass",
+      "./plugins/withAndroidMemory",
+      "./plugins/withBaselineProfile",
+      [
+        "react-native-audio-api",
+        {
+          "iosBackgroundMode": true,
+          "androidForegroundService": false,
+          "androidPermissions": []
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow RZM to access your photos so you can choose a profile picture and cover.",
+          "cameraPermission": "Allow RZM to use your camera to take profile and cover photos."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow RZM to use your camera to scan friend QR codes and take profile photos.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://de.sentry.io/",
+          "organization": "zyx-sg",
+          "project": "react-native"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/third-party/rechord/icon.png",
+          "imageWidth": 200,
+          "backgroundColor": "#0B0B0F",
+          "dark": {
+            "image": "./assets/third-party/rechord/icon.png",
+            "backgroundColor": "#0B0B0F"
+          }
+        }
+      ]
+    ],
+    "runtimeVersion": "nataa-1.5.1",
+    "updates": {
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "requestHeaders": {
+        "expo-channel-name": "preview"
+      },
+      "url": "https://u.expo.dev/7f4dcbef-7a9b-43e4-8cd6-6b6674c0ad03"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "7f4dcbef-7a9b-43e4-8cd6-6b6674c0ad03"
+      }
+    },
+    "owner": "tysonneee",
+    "scheme": "zyx"
+  }
+}
