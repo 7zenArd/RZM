@@ -8,8 +8,10 @@ import { getPlaylists, getPlaylistTracks, kvGet, kvSet } from './db';
 const sb = () => (require('../backend/supabase') as typeof import('../backend/supabase')).supabase;
 const HASHES = (uid: string) => `shared:hash:${uid}`; // localId → dấu vân tay nội dung đã gửi
 const COVERS = (uid: string) => `shared:covers:${uid}`; // file ảnh bìa trong máy → link trên server
+const APPROVED = (uid: string) => `shared:approved:${uid}`;
+const REMOVALS = (uid: string) => `shared:removals:${uid}`;
 
-let running = false;
+let syncing: Promise<void> | null = null;
 let again = false;
 
 const hashOf = (s: string) => {
@@ -37,18 +39,50 @@ export async function coverUrl(uid: string, localId: string, cover?: string, fal
 
 const SHARED_MAX = 1000; // same limit as the shared_playlists_tracks_check constraint
 
-export async function syncSharedPlaylists() {
+// Public status on a different account does not authorize a new upload.
+export function notePlaylistVisibility(localId: string, isPublic: boolean) {
   const uid = currentAccount()?.id;
   if (!uid) return;
-  if (running) {
-    again = true;
-    return;
+  const approved = { ...(kvGet<Record<string, boolean>>(APPROVED(uid)) ?? {}) };
+  const removals = new Set(kvGet<string[]>(REMOVALS(uid)) ?? []);
+  if (isPublic) {
+    approved[localId] = true;
+    removals.delete(localId);
+  } else {
+    delete approved[localId];
+    removals.add(localId);
   }
-  running = true;
+  kvSet(APPROVED(uid), approved);
+  kvSet(REMOVALS(uid), [...removals]);
+}
+
+export function syncSharedPlaylists(): Promise<void> {
+  if (syncing) {
+    again = true;
+    return syncing;
+  }
+  syncing = (async () => {
+    do {
+      again = false;
+      await syncOnce();
+    } while (again);
+  })().finally(() => { syncing = null; });
+  return syncing;
+}
+
+async function syncOnce() {
+  const uid = currentAccount()?.id;
+  if (!uid) return;
   try {
     const saved = kvGet<Record<string, string>>(HASHES(uid)) ?? {};
     const hashes = { ...saved };
-    const pub = getPlaylists().filter((p) => p.isPublic);
+    const approved = kvGet<Record<string, boolean>>(APPROVED(uid)) ?? {};
+    const removals = kvGet<string[]>(REMOVALS(uid)) ?? [];
+    const { data: existing, error: existingError } = await sb().from('shared_playlists').select('local_id').eq('user_id', uid).limit(1000);
+    if (existingError) throw existingError;
+    if (currentAccount()?.id !== uid) return;
+    const allowed = new Set([...Object.keys(saved), ...Object.keys(approved), ...(existing ?? []).map((row: { local_id: string }) => row.local_id)]);
+    const pub = getPlaylists().filter((p) => p.isPublic && allowed.has(p.id));
     let failed: unknown = null;
     for (const p of pub) {
       // The server keeps at most 1000 songs per shared playlist (log 05/12: a 1000+ song playlist failed the check
@@ -72,22 +106,17 @@ export async function syncSharedPlaylists() {
     }
     // Playlist đã tắt Công khai hoặc đã xoá: gỡ khỏi server
     const keep = new Set(pub.map((p) => p.id));
-    const gone = Object.keys(hashes).filter((id) => !keep.has(id));
+    const gone = [...new Set([...Object.keys(hashes).filter((id) => !keep.has(id)), ...removals])];
     if (gone.length) {
       const { error } = await sb().from('shared_playlists').delete().eq('user_id', uid).in('local_id', gone);
       if (error) throw error;
       for (const id of gone) delete hashes[id];
+      if (removals.length) kvSet(REMOVALS(uid), []);
     }
     // Chỉ ghi khi có thay đổi (ghi vào bộ nhớ làm cả app tưởng dữ liệu đổi → lại gọi đồng bộ → lặp mãi)
     if (JSON.stringify(saved) !== JSON.stringify(hashes)) kvSet(HASHES(uid), hashes);
     if (failed) throw failed;
   } catch (e) {
     console.warn('[shared] sync', e);
-  } finally {
-    running = false;
-    if (again) {
-      again = false;
-      setTimeout(syncSharedPlaylists, 1000);
-    }
   }
 }

@@ -12,8 +12,8 @@
 //   ?probe=VN     read one country and answer with what was found, WITHOUT storing anything (for checking)
 //   ?only=VN,KR   sync just these countries
 //
-// Deploy with "Enforce JWT verification" OFF (cron calls with the publishable key, not a JWT). SUPABASE_URL and
-// SUPABASE_SERVICE_ROLE_KEY are given to the function by Supabase; no key is written in this file.
+// The scheduler authenticates with an expiring, single-use token. The function
+// rejects all requests without it, including diagnostic requests.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 // code: the names the chart's title may use ("Top 100 Songs <name>"); the first one is searched for.
@@ -33,7 +33,7 @@ const COUNTRIES: Record<string, string[]> = {
   RS: ['Serbia'],
 };
 const MIN_HOURS_BETWEEN = 6;
-const BATCH = 6; // countries read at the same time
+const BATCH = 12; // countries read at the same time
 
 // Monday (UTC) of the week holding d, as YYYY-MM-DD: the week's id
 function weekStart(d: Date): string {
@@ -45,6 +45,7 @@ function weekStart(d: Date): string {
 async function ytm(endpoint: 'browse' | 'search', body: Record<string, unknown>) {
   const res = await fetch(`https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
     method: 'POST',
+    signal: AbortSignal.timeout(8000),
     headers: {
       'Content-Type': 'application/json',
       Origin: 'https://music.youtube.com',
@@ -123,7 +124,14 @@ async function readCountry(code: string) {
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
-  const json = (x: unknown) => new Response(JSON.stringify(x, null, 2), { headers: { 'Content-Type': 'application/json' } });
+  const json = (x: unknown, status = 200) => new Response(JSON.stringify(x, null, 2), { status, headers: { 'Content-Type': 'application/json' } });
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  const token = req.headers.get('x-rzm-cron-token') ?? '';
+  if (!/^[0-9a-f]{64}$/.test(token)) return json({ error: 'Unauthorized' }, 401);
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const { data: allowed, error: authError } = await db.rpc('consume_rzm_trending_token', { p_token: token });
+  if (authError) return json({ error: 'Authorization unavailable' }, 503);
+  if (allowed !== true) return json({ error: 'Unauthorized' }, 401);
 
   const probe = url.searchParams.get('probe')?.toUpperCase();
   if (probe) {
@@ -138,13 +146,11 @@ Deno.serve(async (req) => {
 
   const force = url.searchParams.get('force') === '1';
   const only = (url.searchParams.get('only') ?? '').toUpperCase().split(',').filter(Boolean);
-  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const { data: lastRow } = await db.from('trending_weekly').select('fetched_at').eq('region', 'ZZ').order('fetched_at', { ascending: false }).limit(1);
   const last = lastRow?.[0]?.fetched_at ? new Date(lastRow[0].fetched_at).getTime() : 0;
   if (!force && !only.length && Date.now() - last < MIN_HOURS_BETWEEN * 3600e3) return json({ skip: 'synced less than 6 hours ago' });
 
   const week = weekStart(new Date());
-  const now = new Date().toISOString();
   const stored: Record<string, unknown> = {};
   const skipped: Record<string, unknown> = {};
   const store = async (code: string) => {
@@ -152,9 +158,8 @@ Deno.serve(async (req) => {
       const r = await readCountry(code);
       if (!r.pick) return (skipped[code] = 'no "Top 100 Songs" chart found');
       if (r.rows.length < 20) return (skipped[code] = `only ${r.rows.length} songs read from ${r.pick.title}`);
-      // one clean list per country and week: the day's chart replaces what was stored earlier this week
-      await db.from('trending_weekly').delete().eq('region', code).eq('week_start', week);
-      const { error } = await db.from('trending_weekly').insert(r.rows.map((x) => ({ ...x, region: code, week_start: week, fetched_at: now })));
+      // Replace in one database transaction: a failed write preserves the old chart.
+      const { error } = await db.rpc('replace_trending_week', { p_region: code, p_week: week, p_rows: r.rows });
       if (error) skipped[code] = error.message;
       else stored[code] = `${r.rows.length} songs · ${r.pick.title} · #1 ${r.rows[0]?.title}`;
     } catch (e) {

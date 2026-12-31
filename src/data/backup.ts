@@ -7,17 +7,19 @@
 // Khôi phục: đăng nhập trên máy có thư viện TRỐNG (vừa cài lại) → tải bản sao về. Chưa có bản sao (bản app cũ chưa sao lưu)
 // thì kéo về những playlist từng để Công khai.
 // Một máy chỉ sao lưu cho tài khoản đầu tiên dùng nó (đăng nhập tài khoản khác trên cùng máy thì không ghi đè bản của người kia).
+import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
-import { cacheGet, cacheSet, exportLibrary, importLibrary, libraryMark, subscribeDb, type LibraryDump } from './db';
+import { cacheGet, cacheSet, exportLibrary, importLibrary, kvGet, kvSet, libraryMark, subscribeDb, type LibraryDump } from './db';
 import { log } from './applog';
 
 const sb = () => (require('../backend/supabase') as typeof import('../backend/supabase')).supabase;
 
 const OWNER = 'backup:owner';
-// Backups stay off until RZM has an explicit per-device consent flow.
-// Do not even prepare or upload local playlist covers while backup is paused.
-const BACKUP_ENABLED = false;
+// Consent is scoped to this device and this account. Existing libraries remain
+// local until the listener explicitly enables backup in Settings.
+const ENABLED = (id: string) => `backup:enabled:${id}`;
 const CHECKED = (uid: string) => `backup:checked2:${uid}`;
+const REVISION = (uid: string) => `backup:revision:${uid}`;
 const HASH = (uid: string) => `backup:hash:${uid}`;
 const MIN_GAP = 90_000;
 // 23/12: playing songs or changing the theme used to send the whole library (up to ~800 KB) again every 90 s, on every
@@ -26,6 +28,9 @@ const MIN_GAP = 90_000;
 // before; when only the play history or the theme changed, at most once every 30 minutes, across launches too
 const QUIET_GAP = 30 * 60_000;
 const MARK = (uid: string) => `backup:mark:${uid}`; // what the important parts looked like at the last save (its time = `at`)
+const COVER_MAP = (uid: string) => `backup:private-covers:${uid}`;
+const COVER_PREFIX = 'rzm-private-cover:';
+const COVER_BUCKET = 'library-backup-covers';
 
 // Theme cũng được sao lưu: ThemeProvider đăng ký cách đọc / đặt theme ở đây
 export const themeBridge: { get?: () => unknown; set?: (raw: any) => void } = {};
@@ -41,12 +46,87 @@ let lastAt = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let quiet = false; // the timer above is a long wait (only history / theme changed so far)
 let noTable = false; // server chưa có bảng library_backups (chưa chạy file SQL 008): thôi thử lại tới lần mở app sau
+type BackupStatus = 'off' | 'starting' | 'ready' | 'saving' | 'error' | 'conflict';
+let status: BackupStatus = 'off';
+let serverRevision: string | null = null;
+const statusListeners = new Set<() => void>();
+function setStatus(next: BackupStatus) {
+  if (status === next) return;
+  status = next;
+  statusListeners.forEach((listener) => listener());
+}
+export function useBackupStatus() {
+  return useSyncExternalStore(
+    (listener) => { statusListeners.add(listener); return () => statusListeners.delete(listener); },
+    () => status,
+    () => 'off' as BackupStatus
+  );
+}
+export function backupEnabled(id: string | undefined) {
+  return !!id && kvGet<boolean>(ENABLED(id)) === true;
+}
+export async function setBackupEnabled(id: string, enabled: boolean) {
+  kvSet(ENABLED(id), enabled);
+  if (!enabled) {
+    ready = false;
+    if (timer) clearTimeout(timer);
+    timer = null;
+    // The next explicit activation rechecks and merges the remote snapshot.
+    cacheSet(CHECKED(id), false);
+    setStatus('off');
+    return;
+  }
+  cacheSet(CHECKED(id), false);
+  cacheSet(HASH(id), null);
+  // The confirmation explicitly covers the entire library on this device.
+  cacheSet(OWNER, id);
+  await startBackup(id);
+}
 
 const hashOf = (s: string) => {
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return `${s.length}:${h}`;
 };
+
+async function uploadBackupCover(me: string, playlistId: string, uri: string): Promise<string> {
+  const { File } = require('expo-file-system') as typeof import('expo-file-system');
+  const file = new File(uri);
+  const info = file.info();
+  if (!info.exists || (info.size ?? 0) > 5242880) throw new Error('RZM_BACKUP_COVER_FAILED');
+  const cacheKey = `${uri}|${info.size ?? ''}|${info.modificationTime ?? ''}`;
+  const cached = cacheGet<Record<string, string>>(COVER_MAP(me))?.value ?? {};
+  if (cached[cacheKey]) return cached[cacheKey];
+  const match = uri.split('?')[0].match(/\.(png|webp|heic|jpe?g)$/i);
+  const ext = (match?.[1] ?? 'jpg').toLowerCase().replace('jpeg', 'jpg');
+  const mime = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+  const path = `${me}/${encodeURIComponent(playlistId)}-${Date.now()}.${ext}`;
+  const { error } = await sb().storage.from(COVER_BUCKET).upload(path, await file.arrayBuffer(), { contentType: mime, upsert: false });
+  if (error) throw error;
+  const marker = `${COVER_PREFIX}${path}`;
+  cacheSet(COVER_MAP(me), { ...cached, [cacheKey]: marker });
+  return marker;
+}
+
+async function restoreBackupCovers(me: string, dump: LibraryDump) {
+  if (!(dump.playlists ?? []).some((playlist) => playlist[5]?.startsWith(COVER_PREFIX))) return;
+  const { File, Directory, Paths } = require('expo-file-system') as typeof import('expo-file-system');
+  for (const playlist of dump.playlists ?? []) {
+    const cover = playlist[5];
+    if (!cover?.startsWith(COVER_PREFIX)) continue;
+    const path = cover.slice(COVER_PREFIX.length);
+    if (!path.startsWith(`${me}/`)) throw new Error('RZM_BACKUP_COVER_FAILED');
+    const { data, error } = await sb().storage.from(COVER_BUCKET).createSignedUrl(path, 60);
+    if (error || !data?.signedUrl) throw error ?? new Error('RZM_BACKUP_COVER_FAILED');
+    const dir = new Directory(Paths.document, 'backup-covers');
+    if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+    const name = path.split('/').pop() ?? 'cover.jpg';
+    const file = new File(dir, name);
+    await File.downloadFileAsync(data.signedUrl, file, { idempotent: true });
+    if (uid !== me || !backupEnabled(me)) throw new Error('RZM_BACKUP_ACCOUNT_CHANGED');
+    playlist[5] = file.uri;
+  }
+}
 
 export function markBackupDirty() {
   dirty = true;
@@ -80,35 +160,56 @@ function schedule(now = false) {
 
 async function upload() {
   const me = uid;
-  if (!me || busy) return;
+  if (!me || busy || !ready || !backupEnabled(me)) return;
   busy = true;
   dirty = false;
+  setStatus('saving');
   try {
+    const { data: session } = await sb().auth.getSession();
+    if (uid !== me || !backupEnabled(me)) return;
+    if (session.session?.user.id !== me) {
+      ready = false;
+      setStatus('error');
+      return;
+    }
     const t0 = Date.now();
     const mark = markNow();
     const dump = exportLibrary();
     if (!dump) return;
-    // Ảnh bìa playlist tự chọn đang là file trong máy → đưa lên server (mỗi ảnh một lần) để máy khác / lần cài sau còn thấy
-    const { coverUrl } = require('./sharedSync') as typeof import('./sharedSync');
+    // Custom backup covers are stored in a private, account-scoped bucket.
     for (const p of dump.playlists) {
-      if (p[5] && !p[5].startsWith('http')) p[5] = await coverUrl(me, p[0], p[5]).catch(() => null);
+      if (p[5] && !p[5].startsWith('http')) {
+        p[5] = await uploadBackupCover(me, p[0], p[5]);
+      }
     }
+    if (uid !== me || !ready || !backupEnabled(me)) return;
     const data = { ...dump, theme: themeBridge.get?.() ?? null, collection: collectionBridge.get?.() ?? null };
     const json = JSON.stringify(data);
     const h = hashOf(json);
     const prep = Date.now() - t0;
     if (cacheGet<string>(HASH(me))?.value === h) {
       cacheSet(MARK(me), mark);
+      setStatus('ready');
       return;
     }
-    const { error } = await sb().from('library_backups').upsert({ data, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    const { data: revision, error } = await sb().rpc('save_library_backup', {
+      p_account_id: me, p_data: data, p_expected_updated_at: serverRevision,
+    });
     if (error) throw error;
+    if (typeof revision !== 'string') throw new Error('RZM_BACKUP_INVALID_REVISION');
+    serverRevision = revision;
+    cacheSet(REVISION(me), revision);
     cacheSet(HASH(me), h);
     cacheSet(MARK(me), mark);
+    if (uid === me && backupEnabled(me)) setStatus('ready');
     log('ui', `sao lưu thư viện: ${dump.playlists.length} playlist, ${dump.liked.length} bài thích, ${dump.history.length} lượt nghe (${Math.round(json.length / 1024)}KB, prep ${prep}ms)`);
   } catch (e: any) {
     dirty = true;
     const m = String(e?.message ?? e);
+    if (m.includes('RZM_BACKUP_CONFLICT')) {
+      ready = false;
+      setStatus('conflict');
+    } else if (uid === me && backupEnabled(me)) setStatus('error');
     if (m.includes('library_backups')) noTable = true;
     log('error', `sao lưu thư viện lỗi: ${noTable ? 'server chưa có bảng library_backups (chạy file supabase/008_library_backup.sql)' : m}`);
   } finally {
@@ -121,13 +222,21 @@ async function upload() {
 async function restore(me: string) {
   const { data, error } = await sb().from('library_backups').select('data, updated_at').eq('user_id', me).maybeSingle();
   if (error) {
-    // Chưa có bảng sao lưu: vẫn lấy lại playlist Công khai, rồi báo lỗi để lần mở app sau thử lại phần sao lưu
-    await restoreShared(me).catch(() => {});
     throw error;
   }
+  if (uid !== me || !backupEnabled(me)) throw new Error('RZM_BACKUP_ACCOUNT_CHANGED');
+  const revision = data?.updated_at ? String(data.updated_at) : null;
+  const checked = cacheGet<boolean>(CHECKED(me))?.value === true;
+  const previous = cacheGet<string | null>(REVISION(me))?.value ?? null;
+  if (checked && previous !== revision) throw new Error('RZM_BACKUP_CONFLICT');
+  serverRevision = revision;
+  cacheSet(REVISION(me), revision);
+  if (checked) return;
   if (data?.data) {
     const dump = data.data as LibraryDump & { theme?: unknown; collection?: unknown };
-    importLibrary(dump);
+    await restoreBackupCovers(me, dump);
+    if (uid !== me || !backupEnabled(me)) throw new Error('RZM_BACKUP_ACCOUNT_CHANGED');
+    if (!importLibrary(dump)) throw new Error('RZM_BACKUP_RESTORE_FAILED');
     if (dump.theme) themeBridge.set?.(dump.theme);
     if (dump.collection) collectionBridge.set?.(dump.collection);
     log('ui', `khôi phục thư viện từ bản sao ${String(data.updated_at).slice(0, 16)}: ${dump.playlists?.length ?? 0} playlist, ${dump.liked?.length ?? 0} bài thích`);
@@ -144,6 +253,7 @@ async function restoreShared(me: string) {
     .eq('user_id', me)
     .limit(200);
   if (e2) throw e2;
+  if (uid !== me || !backupEnabled(me)) throw new Error('RZM_BACKUP_ACCOUNT_CHANGED');
   if (!rows?.length) {
     log('ui', 'khôi phục thư viện: chưa có bản sao nào trên tài khoản');
     return;
@@ -171,27 +281,36 @@ export async function startBackup(id: string | null) {
   if (Platform.OS === 'web') return;
   uid = id;
   ready = false;
-  if (!BACKUP_ENABLED) {
+  if (!id || !backupEnabled(id)) {
     if (timer) clearTimeout(timer);
     timer = null;
+    setStatus('off');
     return;
   }
-  if (!id) return;
   const owner = cacheGet<string>(OWNER)?.value;
   if (owner && owner !== id) {
-    log('ui', 'sao lưu thư viện: máy này đang sao lưu cho tài khoản khác → bỏ qua');
+    setStatus('conflict');
     return;
   }
+  setStatus('starting');
   try {
-    // Khôi phục là GỘP (không xoá, không ghi đè gì trong máy) nên chạy được cả khi máy đã có chút dữ liệu
-    if (!cacheGet<boolean>(CHECKED(id))?.value) await restore(id);
+    const { data: session } = await sb().auth.getSession();
+    if (session.session?.user.id !== id || uid !== id || !backupEnabled(id)) throw new Error('RZM_BACKUP_ACCOUNT_CHANGED');
+    const { error: consentError } = await sb().rpc('enable_library_backup', { p_account_id: id });
+    if (consentError) throw consentError;
+    if (uid !== id || !backupEnabled(id)) return;
+    // Always compare the server revision before scheduling any write.
+    await restore(id);
+    if (uid !== id || !backupEnabled(id)) return;
     cacheSet(CHECKED(id), true);
     cacheSet(OWNER, id);
     if (uid !== id) return;
     ready = true;
     dirty = true;
+    setStatus('ready');
     schedule();
   } catch (e: any) {
+    if (uid === id && backupEnabled(id)) setStatus(String(e?.message ?? e).includes('RZM_BACKUP_CONFLICT') ? 'conflict' : 'error');
     // Chưa chạy file SQL 008, mất mạng...: lần mở app sau thử lại, và chưa gửi gì lên
     log('error', `khôi phục thư viện lỗi: ${e?.message ?? e}`);
   }

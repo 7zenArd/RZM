@@ -9,7 +9,7 @@ import type { Page } from '../nav/Nav';
 import { currentAccount } from './auth';
 import { findSharedPlaylist } from './community';
 import { getPlaylist, setPlaylistPublic } from './db';
-import { syncSharedPlaylists } from './sharedSync';
+import { notePlaylistVisibility, syncSharedPlaylists } from './sharedSync';
 
 export const sharedLink = (serverId: string) => `zyx://s/${serverId}`;
 export const ytLink = (kind: 'playlist' | 'album', id: string) => `zyx://yt/${kind}/${id}`;
@@ -24,6 +24,7 @@ export async function linkForMyPlaylist(localId: string): Promise<{ url: string;
   if (!p) return { error: 'failed' };
   const madePublic = !p.isPublic;
   if (madePublic) setPlaylistPublic(localId, true);
+  notePlaylistVisibility(localId, true);
   try {
     await syncSharedPlaylists();
     const id = await findSharedPlaylist(uid, localId);

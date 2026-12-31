@@ -2,7 +2,7 @@
   "expo": {
     "name": "RZM",
     "slug": "zyx",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "default",
     "icon": "./assets/third-party/rechord/icon.png",
     "userInterfaceStyle": "automatic",
@@ -21,7 +21,7 @@
     "android": {
       "predictiveBackGestureEnabled": false,
       "package": "com.nataa.zyx",
-      "versionCode": 4,
+      "versionCode": 5,
       "permissions": [
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.FOREGROUND_SERVICE",
