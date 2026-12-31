@@ -9,6 +9,7 @@ import { checkNameTag, SESSION_EXPIRED, syncProfile, updateProfile, useProfile, 
 import { ProfileEditSheet } from '../components/ProfileEditSheet';
 import { fxLogText } from '../player/fxEngine';
 import { setShowListening, useShowListening } from '../data/presence';
+import { backupEnabled, setBackupEnabled, startBackup, useBackupStatus } from '../data/backup';
 import React from 'react';
 import { Alert, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Image } from '../components/kit/Img';
@@ -104,6 +105,7 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
   const pad = useContentInsets();
   const { width: winW } = useScreenSize(); // sideways: the page's width, for the fixed left column (10/12)
   const session = useSession();
+  const backupStatus = useBackupStatus();
   const profile = useProfile();
   const [editOpen, setEditOpen] = React.useState(false);
   const syncErr = useProfileSyncError();
@@ -115,6 +117,28 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
   const { text, textSecondary } = theme.colors;
 
   const sheet = useActionSheet();
+  const backupAccountId = session?.mode === 'account' ? session.id : undefined;
+  const backupOn = backupEnabled(backupAccountId);
+  const toggleBackup = (enabled: boolean) => {
+    if (!backupAccountId) return;
+    if (!enabled) {
+      void setBackupEnabled(backupAccountId, false);
+      return;
+    }
+    sheet.openConfirm({
+      title: t('backup.enableTitle'), sub: t('backup.enableConfirm'), ok: t('backup.enableAction'),
+      onOk: () => { void setBackupEnabled(backupAccountId, true); },
+    });
+  };
+  const retryBackup = () => {
+    if (!backupAccountId) return;
+    if (backupStatus === 'conflict') {
+      sheet.openConfirm({
+        title: t('backup.conflictTitle'), sub: t('backup.conflictConfirm'), ok: t('backup.mergeAction'),
+        onOk: () => { void setBackupEnabled(backupAccountId, true); },
+      });
+    } else void startBackup(backupAccountId);
+  };
   const confirmReset = () =>
     sheet.openConfirm({ title: t('settings.reset'), sub: t('settings.resetConfirm'), ok: t('popup.resetOk'), danger: true, onOk: resetTheme });
 
@@ -207,6 +231,21 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
     </Group>
   );
 
+  const backup = (
+    <Group label={t('backup.group')} color={GROUP_COLORS.lime}>
+      <Row
+        first left={<IconTile name="cloud-upload" />} title={t('backup.title')}
+        hint={!backupAccountId ? t('backup.signIn') : !backupOn ? t('backup.off') :
+          backupStatus === 'starting' ? t('backup.starting') : backupStatus === 'saving' ? t('backup.saving') :
+          backupStatus === 'conflict' ? t('backup.conflict') : backupStatus === 'error' ? t('backup.error') : t('backup.on')}
+        right={backupAccountId ? <Toggle value={backupOn} onChange={toggleBackup} /> : undefined}
+      />
+      {backupAccountId && backupOn && (backupStatus === 'error' || backupStatus === 'conflict') && (
+        <Row title={backupStatus === 'conflict' ? t('backup.resolve') : t('backup.retry')} onPress={retryBackup} right={<Chevron />} />
+      )}
+    </Group>
+  );
+
   const versionText = useVersionText();
   const help = (
     <Group label={t('settings.group.help')} color={GROUP_COLORS.pink}>
@@ -279,6 +318,7 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
         right={
           <>
             {playback}
+            {backup}
             {privacy}
             {help}
             {reset}
@@ -309,6 +349,7 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
         {syncRow}
         {appearance}
         {playback}
+        {entered && backup}
         {/* below the first screen: built once the page has slid in, so it starts to move sooner (23/12) */}
         {entered && privacy}
         {entered && help}

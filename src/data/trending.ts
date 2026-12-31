@@ -49,6 +49,6 @@ export async function loadTrendingWeek(region: TrendingRegion, limit = 50, allow
 // Mã của danh sách cộng dồn, dùng làm id ngữ cảnh phát / mục "Nghe gần đây" và trang danh sách đầy đủ: "trending:VN:year"
 export const trendingId = (region: TrendingRegion, range: SummedRange) => `trending:${region}:${range}`;
 export function parseTrendingId(id: string): { region: TrendingRegion; range: SummedRange } | null {
-  const m = /^trending:(ZZ|VN|KR|US):(week|month|year)$/.exec(id);
+  const m = /^trending:([A-Z]{2}):(week|month|year)$/.exec(id);
   return m ? { region: m[1] as TrendingRegion, range: m[2] as SummedRange } : null;
 }

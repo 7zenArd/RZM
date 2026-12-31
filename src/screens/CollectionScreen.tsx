@@ -47,6 +47,7 @@ import { currentAccount } from '../data/auth';
 import { fetchSharedPlaylist } from '../data/community';
 import { RowDots } from '../components/MoreDots';
 import { linkForMyPlaylist, sharedLink, ytLink } from '../data/shareLink';
+import { notePlaylistVisibility } from '../data/sharedSync';
 import { popMode, popRow, popThumb, POP_ACCENTS } from '../theme/pop';
 
 type Row = Track & { position?: number };
@@ -345,7 +346,11 @@ export function CollectionScreen({ page }: { page: CollectionPage }) {
         toggle: true,
         on: isPublic,
         icon: isPublic ? 'lock-closed-outline' : 'globe-outline',
-        run: () => setPlaylistPublic(page.id, !getPlaylist(page.id)?.isPublic), // read now: the switch can be tapped twice
+        run: () => {
+          const next = !getPlaylist(page.id)?.isPublic;
+          setPlaylistPublic(page.id, next);
+          notePlaylistVisibility(page.id, next);
+        },
       });
       actions.push({ label: t('col.deleteAction'), icon: 'trash-outline', destructive: true, keepOpen: true, run: confirmDelete });
     }
