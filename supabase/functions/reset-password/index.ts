@@ -1,10 +1,9 @@
 // ZYX: forgot password (11/12).
 // The app never learns another person's email, so the two steps run here with the service key:
-//   { action: 'start',  login }                  → sends the 6-digit recovery code to the account's own email and
-//                                                  returns a masked hint of that address
+//   { action: 'start',  login }                  → requests a recovery code without disclosing account existence
 //   { action: 'finish', login, code, password }  → checks the code, sets the new password, returns the username
-// `login` is a username or an email. An account that only signs in with Google has no password: 'google'.
-// Answers: { kind: 'sent', hint } | { kind: 'ok', username } | { kind: 'none' | 'google' | 'wrong' | 'weak' | 'soon' | 'error' }
+// `login` is a username or an email. Google-only and missing accounts receive the same generic response.
+// Answers: { kind: 'sent', hint } | { kind: 'ok', username } | { kind: 'wrong' | 'weak' | 'error' }
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const URL = Deno.env.get('SUPABASE_URL')!;
@@ -13,12 +12,6 @@ const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRe
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { ...cors, 'Content-Type': 'application/json' } });
-
-// t•••••@gmail.com: enough to recognise your own address, not enough to learn someone else's
-function mask(email: string) {
-  const [name, domain] = email.split('@');
-  return `${name.slice(0, 1)}${'•'.repeat(Math.max(3, Math.min(6, name.length - 1)))}@${domain}`;
-}
 
 async function findAccount(login: string): Promise<{ id: string; email: string; username: string | null; password: boolean } | null> {
   const l = login.trim().toLowerCase();
@@ -60,13 +53,15 @@ Deno.serve(async (req) => {
     if (!login || (action !== 'start' && action !== 'finish')) return json({ kind: 'error' });
 
     const acc = await findAccount(login);
-    if (!acc) return json({ kind: 'none' });
-    if (!acc.password || !acc.username) return json({ kind: 'google' });
+    // Do not reveal whether a username or email belongs to an account.
+    if (!acc || !acc.password || !acc.username) {
+      return json(action === 'start' ? { kind: 'sent', hint: '' } : { kind: 'wrong' });
+    }
 
     if (action === 'start') {
       const { error } = await admin.auth.resetPasswordForEmail(acc.email);
-      if (error) return json({ kind: error.status === 429 ? 'soon' : 'error' });
-      return json({ kind: 'sent', hint: mask(acc.email) });
+      if (error && error.status !== 429) return json({ kind: 'error' });
+      return json({ kind: 'sent', hint: '' });
     }
 
     const code = String(body.code ?? '').replace(/\D/g, '');
@@ -79,6 +74,9 @@ Deno.serve(async (req) => {
     if (v.error || !v.data.user || v.data.user.id !== acc.id) return json({ kind: 'wrong' });
     const up = await admin.auth.admin.updateUserById(acc.id, { password });
     if (up.error) return json({ kind: 'error' });
+    // A verified reset should also clear an earlier username-login lockout.
+    const clear = await admin.from('username_login_attempts').delete().eq('user_id', acc.id);
+    if (clear.error) console.error('reset-password: could not clear login attempts');
     return json({ kind: 'ok', username: acc.username });
   } catch (e) {
     console.error('reset-password', String((e as Error)?.message ?? e));

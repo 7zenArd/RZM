@@ -1,0 +1,17 @@
+// Pass a private keystore through environment variables; never commit credentials.
+gradle.beforeProject { app ->
+    if (app.path != ':app') return
+    app.plugins.withId('com.android.application') {
+        app.extensions.getByName('androidComponents').finalizeDsl { android ->
+            def path = System.getenv('RZM_KEYSTORE_PATH')
+            def password = System.getenv('RZM_KEYSTORE_PASSWORD')
+            if (!path || !password) throw new GradleException('RZM release signing environment is missing')
+            def signing = android.signingConfigs.maybeCreate('rzmProduction')
+            signing.storeFile = app.file(path)
+            signing.storePassword = password
+            signing.keyAlias = 'rzm-release'
+            signing.keyPassword = password
+            android.buildTypes.getByName('release').signingConfig = signing
+        }
+    }
+}

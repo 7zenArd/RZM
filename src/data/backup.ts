@@ -14,6 +14,9 @@ import { log } from './applog';
 const sb = () => (require('../backend/supabase') as typeof import('../backend/supabase')).supabase;
 
 const OWNER = 'backup:owner';
+// Backups stay off until RZM has an explicit per-device consent flow.
+// Do not even prepare or upload local playlist covers while backup is paused.
+const BACKUP_ENABLED = false;
 const CHECKED = (uid: string) => `backup:checked2:${uid}`;
 const HASH = (uid: string) => `backup:hash:${uid}`;
 const MIN_GAP = 90_000;
@@ -168,6 +171,11 @@ export async function startBackup(id: string | null) {
   if (Platform.OS === 'web') return;
   uid = id;
   ready = false;
+  if (!BACKUP_ENABLED) {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    return;
+  }
   if (!id) return;
   const owner = cacheGet<string>(OWNER)?.value;
   if (owner && owner !== id) {
