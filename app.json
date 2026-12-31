@@ -2,7 +2,7 @@
   "expo": {
     "name": "RZM",
     "slug": "zyx",
-    "version": "1.5.1",
+    "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/third-party/rechord/icon.png",
     "userInterfaceStyle": "automatic",
@@ -21,7 +21,7 @@
     "android": {
       "predictiveBackGestureEnabled": false,
       "package": "com.nataa.zyx",
-      "versionCode": 2,
+      "versionCode": 3,
       "permissions": [
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.FOREGROUND_SERVICE",
@@ -91,7 +91,7 @@
         }
       ]
     ],
-    "runtimeVersion": "nataa-1.5.1",
+    "runtimeVersion": "nataa-1.0.0",
     "updates": {
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0,
