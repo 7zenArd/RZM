@@ -788,18 +788,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       if (cur) load(cur);
       return;
     }
-    const p = audio().getPlayer();
-    if (p.playing) p.pause();
-    else p.play();
+    audio().toggleTransport();
   }, [load]);
 
   const pause = useCallback(() => {
     if (!musicSupported) return;
     try {
-      const p = audio().getPlayer();
-      if (!p.playing) return;
       userToggleAt.current = Date.now(); // the app asked for this pause, so it is not logged as "stopped by the system"
-      p.pause();
+      audio().pauseTransport();
     } catch {}
   }, []);
 
