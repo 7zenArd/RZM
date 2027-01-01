@@ -130,10 +130,11 @@ export function Scale({ look, w, spec, value, pos, label, text, faded, locked, o
     onDeactivate: (e) => {
       'worklet';
       const to = Math.round(Math.max(min, Math.min(max, pos.value - (e.velocityX * glide) / unit)) / step) * step;
+      // Apply the selected value when the finger lifts; the visual ruler can keep settling afterwards.
+      scheduleOnRN(drop, to);
       pos.value = withTiming(to, { duration: Math.min(700, 180 + Math.abs(to - pos.value) * unit), easing: EASE }, (done) => {
         if (!done) return;
         held.value = false;
-        scheduleOnRN(drop, to);
       });
     },
   });
