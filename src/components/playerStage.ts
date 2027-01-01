@@ -15,6 +15,14 @@ export function setPlayerStage(next: Partial<Stage>) {
   listeners.forEach((l) => l());
 }
 
+// A suspended close animation must not leave a visible dock unable to receive touches.
+// Check again at the deadline so reopening the player cannot be undone by an old timer.
+export function schedulePlayerStageRecovery(isPlayerOpen: () => boolean) {
+  return setTimeout(() => {
+    if (!isPlayerOpen()) setPlayerStage({ up: false, ambientOff: false });
+  }, 1500);
+}
+
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => {

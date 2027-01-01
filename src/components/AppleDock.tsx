@@ -272,7 +272,8 @@ export function AppleDock({ active, onChange, onOpenPlayer, hidden }: { active: 
   useAnimatedReaction(
     () => c.value > 0.5,
     (now, was) => {
-      if (was !== null && now !== was) scheduleOnRN(setCollapsed, now);
+      // Synchronize the touch geometry on mount too: the shared animation can outlive this React instance.
+      if (now !== was) scheduleOnRN(setCollapsed, now);
     }
   );
   const barPressStyle = useAnimatedStyle(() => ({ transform: [{ scale: barPress.value }] }));
