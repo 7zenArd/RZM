@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { syncSession, useSession } from '../data/auth';
 import { kvGet, kvSet } from '../data/db';
+import { prepareFreshInstallBackup } from '../data/backup';
 import { syncProfile } from '../data/profile';
 import { pullAbout, pushAbout, useAboutDone } from '../data/about';
 import { AuthScreen } from './AuthScreen';
@@ -86,6 +87,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   }, [mode, accountId, aboutDone, entered]);
 
   const toAuth = () => {
+    prepareFreshInstallBackup();
     kvSet(INTRO_KEY, true);
     setStage('auth');
   };

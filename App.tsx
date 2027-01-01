@@ -583,8 +583,8 @@ function Root() {
   // Độ hiện của tab phía dưới các trang mở chồng (1 = hiện rõ, 0 = ẩn). SwipeBack điều khiển giá trị này trên UI thread
   const tabFade = useSharedValue(1);
   const depth = nav.stack.length;
-  // Edit profile (20/12): a form page, so the dock and mini player stay out of the way while it is the top page
-  const noDock = nav.stack[nav.stack.length - 1]?.type === 'editProfile';
+  // Profile editing retains access to the same dock and mini player as other pages.
+  const noDock = false;
   // Liquid (iOS) glass: re-create every glass view once things above it are fully opaque again (liquidEpoch.ts).
   // Delays = the transition length + a margin: tab fade 180ms, page slide 350ms, player close ~500ms, rotation ~800ms
   const liquidPrevTab = useRef(tab);
@@ -895,8 +895,8 @@ function SharedSyncer() {
   const acc = session?.mode === 'account' ? session.id : undefined;
   // Sao lưu / khôi phục thư viện theo tài khoản (src/data/backup.ts)
   useEffect(() => {
-    startBackup(acc ?? null);
-  }, [acc]);
+    startBackup(acc ?? null, session?.mode === 'guest');
+  }, [acc, session?.mode]);
   useEffect(() => {
     if (!acc) return;
     const id = setTimeout(syncSharedPlaylists, 2500);

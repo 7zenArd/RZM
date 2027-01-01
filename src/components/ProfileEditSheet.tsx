@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { Modal } from './kit/Modal';
+import { Animated, BackHandler, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './T';
 import { BlurView } from './kit/Blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +8,7 @@ import { FrostFill } from './kit/FrostFill';
 import { popupFill } from './kit/popupFill';
 import { useT } from '../i18n';
 import { Tap } from './Tap';
+import { useContentInsets } from './FloatingDock';
 
 const USE_NATIVE = Platform.OS !== 'web';
 const NAME_MAX = 30;
@@ -36,11 +36,23 @@ export function ProfileEditSheet({
   const { theme } = useTheme();
   const t = useT();
   const insets = useSafeAreaInsets();
+  const dockInsets = useContentInsets();
   const { text, textSecondary, accent, border, skeleton, onAccent, glassTint } = theme.colors;
 
   const [nameV, setNameV] = useState(name);
   const [tagV, setTagV] = useState(tag);
   const [mounted, setMounted] = useState(visible);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => { showSub.remove(); hideSub.remove(); };
+  }, []);
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
+    return () => sub.remove();
+  }, [visible, onClose]);
 
   // Mỗi lần mở: điền lại giá trị đang có
   useEffect(() => {
@@ -58,6 +70,7 @@ export function ProfileEditSheet({
       show.setValue(0);
       Animated.spring(show, { toValue: 1, friction: 7, tension: 70, overshootClamping: true, useNativeDriver: USE_NATIVE }).start();
     } else if (mounted) {
+      Keyboard.dismiss();
       Animated.timing(show, { toValue: 0, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE }).start(({ finished }) => {
         if (finished) setMounted(false);
       });
@@ -76,18 +89,18 @@ export function ProfileEditSheet({
   const translateY = show.interpolate({ inputRange: [0, 1], outputRange: [420, 0] });
 
   return (
-    <Modal name="ProfileEditSheet" supportedOrientations={['portrait', 'landscape']} visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <View style={StyleSheet.absoluteFill} pointerEvents={visible ? 'box-none' : 'none'}>
       {/* Nền mờ nhẹ, bấm ra ngoài để đóng */}
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: show }]}>
         <BlurView intensity={25} tint={glassTint} style={StyleSheet.absoluteFill} />
         <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.25)' }]} onPress={onClose} />
       </Animated.View>
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents="box-none">
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents="box-none">
         <Animated.View
           style={[
             styles.card,
-            { marginBottom: Math.max(insets.bottom, 12) + 4, transform: [{ translateY }] },
+            { marginBottom: keyboardOpen ? 12 : Math.max(insets.bottom + dockInsets.endPadding, 12) + 4, transform: [{ translateY }] },
           ]}
         >
           <FrostFill radius={24} wash={0.75} />
@@ -134,7 +147,7 @@ export function ProfileEditSheet({
           </View>
         </Animated.View>
       </KeyboardAvoidingView>
-    </Modal>
+    </View>
   );
 }
 

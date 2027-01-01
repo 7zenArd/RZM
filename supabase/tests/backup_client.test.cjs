@@ -17,6 +17,7 @@ let imports = 0;
 let coverUri = null;
 let coverUploads = 0;
 let coverDownloads = 0;
+let libraryEmpty = true;
 const storedCovers = new Set();
 class FakeFile {
   constructor(base, name) { this.uri = name ? `file:///backup/${name}` : base; }
@@ -32,6 +33,7 @@ const db = {
   kvSet: (key, value) => { saved.set(key, value); listeners.forEach((fn) => fn()); },
   subscribeDb: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
   libraryMark: () => `mark-${changes}`,
+  isLibraryEmpty: () => libraryEmpty,
   exportLibrary: () => ({ v: 1, tracks: [], liked: [], playlists: coverUri ? [['list-a', 'List', 0, 0, 0, coverUri, null]] : [], items: [], saved: [], history: [], test: changes }),
   importLibrary: () => { imports++; return true; },
 };
@@ -127,5 +129,60 @@ async function runTimers() {
   backup.markBackupDirty();
   await runTimers();
   assert.equal(writes, 3);
+  // Fresh installs opt in after a verified account signs in, and honor later opt-out.
+  saved.clear(); remote = null; sessionId = 'account-c'; libraryEmpty = true;
+  backup.prepareFreshInstallBackup();
+  saved.set('zyx.introSeen', true);
+  await backup.startBackup(null); // authentication is still loading, not a guest choice
+  await backup.startBackup('account-c');
+  assert.equal(backup.backupEnabled('account-c'), true, 'fresh empty account should default on');
+  await runTimers();
+  assert.equal(writes, 4, 'fresh account should schedule a backup');
+  await backup.setBackupEnabled('account-c', false);
+  await backup.startBackup('account-c');
+  assert.equal(backup.backupEnabled('account-c'), false, 'explicit off must survive restart');
+
+  // An old install or a fresh guest session must never silently upload local data.
+  await backup.startBackup(null);
+  saved.clear(); saved.set('zyx.introSeen', true); sessionId = 'account-d';
+  backup.prepareFreshInstallBackup();
+  await backup.startBackup('account-d');
+  assert.equal(backup.backupEnabled('account-d'), false, 'existing installs must remain off');
+  saved.clear(); sessionId = 'account-e';
+  backup.prepareFreshInstallBackup();
+  await backup.startBackup(null, true);
+  await backup.startBackup('account-e');
+  assert.equal(backup.backupEnabled('account-e'), false, 'guest-to-account must not auto upload');
+
+  // Data or an opt-out arriving during async session verification must win.
+  saved.clear(); sessionId = 'account-f'; libraryEmpty = true;
+  backup.prepareFreshInstallBackup();
+  const originalSession = sb.auth.getSession;
+  let resolveSession;
+  sb.auth.getSession = () => new Promise((resolve) => { resolveSession = resolve; });
+  const starting = backup.startBackup('account-f');
+  libraryEmpty = false;
+  resolveSession({ data: { session: { user: { id: sessionId } } } });
+  await starting;
+  assert.equal(backup.backupEnabled('account-f'), false, 'data added during session check must remain local');
+  saved.clear(); sessionId = 'account-f2'; libraryEmpty = true;
+  backup.prepareFreshInstallBackup();
+  const startingWithOptOut = backup.startBackup('account-f2');
+  await backup.setBackupEnabled('account-f2', false);
+  resolveSession({ data: { session: { user: { id: sessionId } } } });
+  await startingWithOptOut;
+  assert.equal(backup.backupEnabled('account-f2'), false, 'an opt-out during session check must be preserved');
+  sb.auth.getSession = originalSession;
+  saved.clear(); sessionId = 'other-account'; libraryEmpty = true;
+  backup.prepareFreshInstallBackup();
+  await backup.startBackup('account-g');
+  assert.equal(backup.backupEnabled('account-g'), false, 'an unverified account must not be enabled');
+  assert.equal(backup.useBackupStatus(), 'error', 'session errors should be visible for retry');
+  sessionId = 'account-g';
+  await backup.startBackup('account-g');
+  assert.equal(backup.backupEnabled('account-g'), true, 'failed session verification should be retryable');
+  await backup.setBackupEnabled('account-g', false);
+  await runTimers();
+  assert.equal(writes, 4, 'old or guest data must not be uploaded');
   console.log('backup_client: consent, conflict and account isolation passed');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

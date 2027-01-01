@@ -183,6 +183,7 @@ export function LanguageStep({ onNext, first }: { onNext: () => void; first?: bo
             <DotChoice key={o.id} lead={o.id.toUpperCase()} title={o.title} sub={o.sub} on={lang === o.id} onPress={() => setLang(o.id)} />
           ))}
         </DotTray>
+        {first && <Text style={[styles.sub, dotText(13), { color: d.t2, marginTop: 18 }]}>On a new installation, signing in with an empty library turns on account backup by default. You can turn it off in Settings. Guest data stays on this device.</Text>}
       </Animated.View>
       <Cta label="Continue" onPress={onNext} />
     </WelcomeFrame>

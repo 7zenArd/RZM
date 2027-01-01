@@ -78,7 +78,9 @@ function fadeTransport(play: boolean) {
 }
 export function toggleTransport() {
   const playing = transportIntent ?? getPlayer().playing;
-  fadeTransport(!playing);
+  const next = !playing;
+  fadeTransport(next);
+  return next;
 }
 export function pauseTransport() {
   if (transportIntent === false || (transportIntent === null && !getPlayer().playing)) return;

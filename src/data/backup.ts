@@ -9,14 +9,14 @@
 // Một máy chỉ sao lưu cho tài khoản đầu tiên dùng nó (đăng nhập tài khoản khác trên cùng máy thì không ghi đè bản của người kia).
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
-import { cacheGet, cacheSet, exportLibrary, importLibrary, kvGet, kvSet, libraryMark, subscribeDb, type LibraryDump } from './db';
+import { cacheGet, cacheSet, exportLibrary, importLibrary, isLibraryEmpty, kvGet, kvSet, libraryMark, subscribeDb, type LibraryDump } from './db';
 import { log } from './applog';
 
 const sb = () => (require('../backend/supabase') as typeof import('../backend/supabase')).supabase;
 
 const OWNER = 'backup:owner';
-// Consent is scoped to this device and this account. Existing libraries remain
-// local until the listener explicitly enables backup in Settings.
+const FRESH_DEFAULT = 'backup:fresh-install-default';
+// The setting is scoped to this device and account. Existing libraries stay local until explicitly enabled.
 const ENABLED = (id: string) => `backup:enabled:${id}`;
 const CHECKED = (uid: string) => `backup:checked2:${uid}`;
 const REVISION = (uid: string) => `backup:revision:${uid}`;
@@ -64,6 +64,11 @@ export function useBackupStatus() {
 }
 export function backupEnabled(id: string | undefined) {
   return !!id && kvGet<boolean>(ENABLED(id)) === true;
+}
+// Mark only a first-run installation whose library has no existing data. Never change an existing choice.
+export function prepareFreshInstallBackup() {
+  if (Platform.OS === 'web' || kvGet<boolean>('zyx.introSeen') === true || kvGet<boolean>(FRESH_DEFAULT) !== null) return;
+  if (isLibraryEmpty()) cacheSet(FRESH_DEFAULT, true);
 }
 export async function setBackupEnabled(id: string, enabled: boolean) {
   kvSet(ENABLED(id), enabled);
@@ -277,10 +282,34 @@ async function restoreShared(me: string) {
 }
 
 // App gọi khi biết tài khoản đang đăng nhập (null = khách / đăng xuất)
-export async function startBackup(id: string | null) {
+export async function startBackup(id: string | null, guest = false) {
   if (Platform.OS === 'web') return;
   uid = id;
   ready = false;
+  // Entering as a guest ends the fresh-install path: later account sign-in must not upload guest data silently.
+  if (!id && guest && kvGet<boolean>(FRESH_DEFAULT) === true) cacheSet(FRESH_DEFAULT, false);
+  if (id && kvGet<boolean>(FRESH_DEFAULT) === true) {
+    // A guest might have added data since onboarding, or an account might already have made a choice.
+    // In either case, keep it local until the user explicitly enables backup.
+    if (kvGet<boolean>(ENABLED(id)) !== null || !isLibraryEmpty() || cacheGet<string>(OWNER)?.value) {
+      cacheSet(FRESH_DEFAULT, false);
+    } else {
+      try {
+        const { data: session } = await sb().auth.getSession();
+        if (uid !== id) return;
+        if (session.session?.user.id !== id) throw new Error('RZM_BACKUP_ACCOUNT_CHANGED');
+        // Recheck after the async session lookup: the user may have made a choice or added data meanwhile.
+        if (kvGet<boolean>(ENABLED(id)) === null && isLibraryEmpty() && !cacheGet<string>(OWNER)?.value) {
+          kvSet(ENABLED(id), true);
+          cacheSet(OWNER, id);
+        }
+        cacheSet(FRESH_DEFAULT, false);
+      } catch {
+        if (uid === id) setStatus('error');
+        return;
+      }
+    }
+  }
   if (!id || !backupEnabled(id)) {
     if (timer) clearTimeout(timer);
     timer = null;

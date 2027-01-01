@@ -36,7 +36,7 @@ import { Tap } from '../components/Tap';
 import { Ionicons } from '@expo/vector-icons';
 import { LookTiles, ProfileHero } from '../components/SettingsLook';
 import { useStreak } from '../data/streak';
-import { requestTab } from '../nav/homeEvents';
+import { onTabShown, requestTab } from '../nav/homeEvents';
 import { popMode } from '../theme/pop';
 
 // One-colour line icon at the left of a settings row (design B, 10/12: the coloured squares read as a template).
@@ -108,6 +108,7 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
   const backupStatus = useBackupStatus();
   const profile = useProfile();
   const [editOpen, setEditOpen] = React.useState(false);
+  React.useEffect(() => onTabShown((tab) => { if (tab !== 'settings') setEditOpen(false); }), []);
   const syncErr = useProfileSyncError();
   const historyOff = useHistoryPaused();
   const isAdmin = useIsAdmin();
@@ -168,6 +169,9 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
           <Row first title={t('settings.syncRetry')} hint={t('settings.syncError', { msg: syncErr === SESSION_EXPIRED ? t('profile.sessionExpired') : syncErr })} onPress={() => syncProfile()} right={<Chevron />} />
         </Group>
       )}
+    </>
+  );
+  const profileSheet = (
       <ProfileEditSheet
         visible={editOpen}
         name={profile.name}
@@ -179,7 +183,6 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
           setEditOpen(false);
         }}
       />
-    </>
   );
 
 
@@ -235,12 +238,12 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
     <Group label={t('backup.group')} color={GROUP_COLORS.lime}>
       <Row
         first left={<IconTile name="cloud-upload" />} title={t('backup.title')}
-        hint={!backupAccountId ? t('backup.signIn') : !backupOn ? t('backup.off') :
+        hint={!backupAccountId ? t('backup.signIn') : backupStatus === 'error' ? t('backup.error') : !backupOn ? t('backup.off') :
           backupStatus === 'starting' ? t('backup.starting') : backupStatus === 'saving' ? t('backup.saving') :
-          backupStatus === 'conflict' ? t('backup.conflict') : backupStatus === 'error' ? t('backup.error') : t('backup.on')}
+          backupStatus === 'conflict' ? t('backup.conflict') : t('backup.on')}
         right={backupAccountId ? <Toggle value={backupOn} onChange={toggleBackup} /> : undefined}
       />
-      {backupAccountId && backupOn && (backupStatus === 'error' || backupStatus === 'conflict') && (
+      {backupAccountId && (backupStatus === 'error' || (backupOn && backupStatus === 'conflict')) && (
         <Row title={backupStatus === 'conflict' ? t('backup.resolve') : t('backup.retry')} onPress={retryBackup} right={<Chevron />} />
       )}
     </Group>
@@ -305,6 +308,7 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
   // Landscape (design B): left = profile + Appearance, right = Support, Playback, Privacy, Help. Each side scrolls on its own
   if (landscape) {
     return (
+      <View style={{ flex: 1 }}>
       <SplitPane
         leftWidth={Math.round(Math.min(320, Math.max(280, winW * 0.38)))}
         left={
@@ -326,10 +330,13 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
           </>
         }
       />
+      {profileSheet}
+      </View>
     );
   }
 
   return (
+    <View style={{ flex: 1 }}>
     <GlassScroll y={scrollY}>
     <Animated.ScrollView
       showsVerticalScrollIndicator={false}
@@ -358,6 +365,8 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
       </Animated.View>
     </Animated.ScrollView>
     </GlassScroll>
+    {profileSheet}
+    </View>
   );
 }
 

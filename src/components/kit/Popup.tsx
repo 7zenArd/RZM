@@ -255,7 +255,7 @@ export function PopupSheet({ name, dark, look: own, hero, head, children, onClos
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: look.dark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.28)' }, dimSt]}>
         <Pressable style={{ flex: 1 }} onPress={() => leave()} accessibilityLabel={t('common.close')} />
       </Animated.View>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none" style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end' }]}>
+      <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end' }]}>
         <Animated.View
           accessibilityViewIsModal
           onLayout={(e) => {
