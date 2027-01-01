@@ -279,7 +279,7 @@ export function AccountDrawer() {
             <Text numberOfLines={1} style={{ color: soft, fontSize: 14 }}>{t('drawer.viewProfile')}</Text>
           </Pressable>
           <Pressable onPress={go(() => push({ type: 'borders' }))} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('drawer.sub.streak', { n: String(streak.current) })} style={{ flexShrink: 1 }}>
-            <StreakBadge days={streak.current} muted={!streak.listenedToday} label={t('drawer.sub.streak', { n: String(streak.current) })} />
+            <StreakBadge days={streak.current} muted={!streak.listenedToday} animate={open} />
           </Pressable>
         </View>
       </View>

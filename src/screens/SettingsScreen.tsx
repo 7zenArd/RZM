@@ -113,7 +113,11 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
   const backupStatus = useBackupStatus();
   const profile = useProfile();
   const [editOpen, setEditOpen] = React.useState(false);
-  React.useEffect(() => onTabShown((tab) => { if (tab !== 'settings') setEditOpen(false); }), []);
+  const [streakVisible, setStreakVisible] = React.useState(true);
+  React.useEffect(() => onTabShown((tab) => {
+    setStreakVisible(asPage || tab === 'settings');
+    if (tab !== 'settings') setEditOpen(false);
+  }), [asPage]);
   const syncErr = useProfileSyncError();
   const historyOff = useHistoryPaused();
   const isAdmin = useIsAdmin();
@@ -167,7 +171,7 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
   const heroName = profile.name || (session?.mode === 'account' ? session.username : t('settings.guestMode'));
   const heroSub = session?.mode === 'account' ? `#${profile.tag}` : t('settings.guestMode');
   const streakLabel = streak.current > 0 ? t('settings.streakDays', { n: streak.current }) : '';
-  const badge = streakLabel ? <StreakBadge days={streak.current} muted={!streak.listenedToday} label={streakLabel} /> : null;
+  const badge = streakLabel ? <StreakBadge days={streak.current} muted={!streak.listenedToday} animate={streakVisible && entered} /> : null;
   const accountCard = <ProfileHero name={heroName} sub={heroSub} streak={badge} streakLabel={streakLabel} avatar={avatar} onOpen={() => requestTab('library')} onEdit={() => setEditOpen(true)} />;
   // Profile not synced: why + retry, right under the account card
   // 10/12: Edit profile moved into the hero; this group only shows when the profile did not sync

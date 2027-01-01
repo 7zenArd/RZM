@@ -1,26 +1,31 @@
 import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { flameTier } from '../data/streakFlame';
 import { Text } from './T';
 import { useTheme } from '../theme/ThemeProvider';
 
-// A short, UI-thread entrance rather than a continuously running animation in background screens.
+// A few gentle pulses on the UI thread; higher milestones add movement and sparks.
 export function StreakFlame({ days, size = 20, animate = false }: { days: number; size?: number; animate?: boolean }) {
   const tier = flameTier(days);
   const reduced = useReducedMotion();
-  const scale = useSharedValue(1);
+  const scale = useSharedValue(0);
   useEffect(() => {
     cancelAnimation(scale);
-    scale.value = 1;
-    if (animate && !reduced) scale.value = withSequence(
-      withTiming(1.08, { duration: 240, easing: Easing.out(Easing.quad) }),
-      withTiming(1, { duration: 340, easing: Easing.out(Easing.quad) }),
+    scale.value = 0;
+    if (animate && !reduced) scale.value = withRepeat(
+      withTiming(1, { duration: 850, easing: Easing.inOut(Easing.sin) }), 8, true,
     );
     return () => cancelAnimation(scale);
   }, [animate, reduced, scale, tier.min]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const intensity = Math.min(1, tier.min / 100);
+  const motion = useAnimatedStyle(() => ({
+    transform: [
+      { scale: 1 + scale.value * (0.025 + intensity * 0.075) },
+      { rotate: `${(scale.value - 0.5) * intensity * 5}deg` },
+    ],
+  }));
   return (
     <Animated.View accessibilityElementsHidden importantForAccessibility="no" style={[{ width: size, height: size }, motion]}>
       <Svg width={size} height={size} viewBox="0 0 32 32">
@@ -34,14 +39,14 @@ export function StreakFlame({ days, size = 20, animate = false }: { days: number
   );
 }
 
-export function StreakBadge({ days, muted = false, label }: { days: number; muted?: boolean; label: string }) {
+export function StreakBadge({ days, muted = false, animate = true }: { days: number; muted?: boolean; animate?: boolean }) {
   const tier = flameTier(days);
   const { theme } = useTheme();
   const ink = theme.colors.glassTint === 'dark' ? tier.color : tier.ink;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1 }}>
-      <View style={{ opacity: muted ? 0.7 : 1 }}><StreakFlame days={days} size={18} /></View>
-      <BadgeText color={ink} label={label} />
+      <View style={{ opacity: muted ? 0.7 : 1 }}><StreakFlame days={days} size={18} animate={animate} /></View>
+      <BadgeText color={ink} label={String(days)} />
     </View>
   );
 }
