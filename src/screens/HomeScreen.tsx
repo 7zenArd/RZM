@@ -835,7 +835,7 @@ export function HomeScreen() {
   useEffect(
     () =>
       onHomeReselect(() => {
-        log('ui', 'bấm Home lần nữa: cuộn về đầu');
+        log('ui', 'Home pressed again: scroll to top');
         listRef.current?.scrollToOffset?.({ offset: 0, animated: true });
         setDockCollapsed(false);
       }),

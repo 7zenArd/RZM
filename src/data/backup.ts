@@ -207,7 +207,7 @@ async function upload() {
     cacheSet(HASH(me), h);
     cacheSet(MARK(me), mark);
     if (uid === me && backupEnabled(me)) setStatus('ready');
-    log('ui', `sao lưu thư viện: ${dump.playlists.length} playlist, ${dump.liked.length} bài thích, ${dump.history.length} lượt nghe (${Math.round(json.length / 1024)}KB, prep ${prep}ms)`);
+    log('ui', `Library backup: ${dump.playlists.length} playlists, ${dump.liked.length} liked tracks, ${dump.history.length} listening entries (${Math.round(json.length / 1024)}KB, prep ${prep}ms)`);
   } catch (e: any) {
     dirty = true;
     const m = String(e?.message ?? e);
@@ -216,7 +216,7 @@ async function upload() {
       setStatus('conflict');
     } else if (uid === me && backupEnabled(me)) setStatus('error');
     if (m.includes('library_backups')) noTable = true;
-    log('error', `sao lưu thư viện lỗi: ${noTable ? 'server chưa có bảng library_backups (chạy file supabase/008_library_backup.sql)' : m}`);
+    log('error', `Library backup error: ${noTable ? 'server is missing library_backups table (run supabase/008_library_backup.sql)' : m}`);
   } finally {
     lastAt = Date.now();
     busy = false;
@@ -244,7 +244,7 @@ async function restore(me: string) {
     if (!importLibrary(dump)) throw new Error('RZM_BACKUP_RESTORE_FAILED');
     if (dump.theme) themeBridge.set?.(dump.theme);
     if (dump.collection) collectionBridge.set?.(dump.collection);
-    log('ui', `khôi phục thư viện từ bản sao ${String(data.updated_at).slice(0, 16)}: ${dump.playlists?.length ?? 0} playlist, ${dump.liked?.length ?? 0} bài thích`);
+    log('ui', `Restoring library from backup ${String(data.updated_at).slice(0, 16)}: ${dump.playlists?.length ?? 0} playlists, ${dump.liked?.length ?? 0} liked tracks`);
     return;
   }
   await restoreShared(me);
@@ -260,7 +260,7 @@ async function restoreShared(me: string) {
   if (e2) throw e2;
   if (uid !== me || !backupEnabled(me)) throw new Error('RZM_BACKUP_ACCOUNT_CHANGED');
   if (!rows?.length) {
-    log('ui', 'khôi phục thư viện: chưa có bản sao nào trên tài khoản');
+    log('ui', 'Library restore: no backup found for account');
     return;
   }
   const dump: LibraryDump = { v: 1, tracks: [], liked: [], playlists: [], items: [], saved: [], history: [] };
@@ -278,7 +278,7 @@ async function restoreShared(me: string) {
     });
   }
   importLibrary(dump);
-  log('ui', `khôi phục thư viện: lấy lại ${rows.length} playlist Công khai`);
+  log('ui', `Library restore: recovered ${rows.length} public playlists`);
 }
 
 // App gọi khi biết tài khoản đang đăng nhập (null = khách / đăng xuất)
@@ -341,7 +341,7 @@ export async function startBackup(id: string | null, guest = false) {
   } catch (e: any) {
     if (uid === id && backupEnabled(id)) setStatus(String(e?.message ?? e).includes('RZM_BACKUP_CONFLICT') ? 'conflict' : 'error');
     // Chưa chạy file SQL 008, mất mạng...: lần mở app sau thử lại, và chưa gửi gì lên
-    log('error', `khôi phục thư viện lỗi: ${e?.message ?? e}`);
+    log('error', `Library restore error: ${e?.message ?? e}`);
   }
 }
 

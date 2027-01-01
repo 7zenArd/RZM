@@ -15,6 +15,7 @@ import { useAnimatedBack, useEntered } from '../nav/SwipeBack';
 import { useT } from '../i18n';
 import { clearLog, dayOf, logToText, fmtTime, getDayLines, KEEP_DAYS, listLogDays, LogLine, LogTag, useLog, type DayMeta } from '../data/applog';
 import { copyDay, sendDayFile } from '../data/logShare';
+import { formatLogMessage } from '../data/logText';
 import { kvGet, kvSet } from '../data/db';
 import { useActionSheet } from '../components/ActionSheet';
 import { LogCalendar, LogDayList, ViewToggle } from './LogOverview';
@@ -132,33 +133,33 @@ export function LogScreen({ day = null }: { day?: string | null }) {
         )}
       </View>
       {!day && <Text style={{ color: textSecondary, fontSize: 13, marginTop: 10 }}>{t('log.hint')}</Text>}
-      {/* Dò lỗi player đĩa than: tắt từng phần rồi mở / đóng player, xem nhật ký còn "khựng" không (tạm thời, sẽ gỡ).
+      {/* Vinyl player diagnostics: tắt từng phần rồi mở / đóng player, xem nhật ký còn "khựng" không (tạm thời, sẽ gỡ).
           Ẩn ở bản ổn định cho người dùng (kênh production) */}
       {!day && !isStableBuild() && (
       <View style={[styles.debugBox, { borderColor: border, backgroundColor: surface }]}>
         <Tap kind="button" radius={14} onPress={() => setDebugOpen((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Ionicons name="bug-outline" size={18} color={text} />
-          <Text style={{ flex: 1, color: text, fontWeight: '800', fontSize: 15 }}>Dò lỗi player đĩa than</Text>
-          <Text style={{ color: textSecondary, fontSize: 12 }}>{offCount ? `tắt ${offCount}` : 'đủ'}</Text>
+          <Text style={{ flex: 1, color: text, fontWeight: '800', fontSize: 15 }}>Vinyl player diagnostics</Text>
+          <Text style={{ color: textSecondary, fontSize: 12 }}>{offCount ? `${offCount} off` : 'All on'}</Text>
           <Ionicons name={debugOpen ? 'chevron-up' : 'chevron-down'} size={18} color={textSecondary} />
         </Tap>
         {debugOpen && (
           <View style={{ marginTop: 8 }}>
             <Text style={{ color: textSecondary, fontSize: 12, marginBottom: 6 }}>
-              Tắt một phần → mở / đóng player 3–4 lần → xem "luồng JS khựng" / "giao diện khựng" còn không. Mỗi lần bật / tắt đều ghi vào nhật ký.
+              Disable one option, open and close the player 3–4 times, then check the log for UI or JS stalls. Each change is recorded.
             </Text>
             {VINYL_FLAGS.map(([k, name]) => (
               // Chạm cả dòng để bật / tắt. (Trước dùng Switch của iOS nhưng gạt không ăn trên màn này — log không có dòng
-              // "dò lỗi: TẮT" nào; nút Pressable "Bật lại tất cả" thì ăn → dùng Pressable cho chắc)
+              // "dò lỗi: OFF" nào; nút Pressable "Restore all" thì ăn → dùng Pressable cho chắc)
               <Tap kind="row" radius={12} key={k} onPress={() => setVinylFlag(k, !vflags[k])} style={styles.debugRow} hitSlop={4}>
                 <Text style={{ flex: 1, color: vflags[k] ? text : textSecondary, fontSize: 14 }}>{name}</Text>
                 <View style={[styles.pill, { backgroundColor: vflags[k] ? accent : border }]}>
-                  <Text style={{ color: vflags[k] ? onAccent : text, fontWeight: '800', fontSize: 12 }}>{vflags[k] ? 'BẬT' : 'TẮT'}</Text>
+                  <Text style={{ color: vflags[k] ? onAccent : text, fontWeight: '800', fontSize: 12 }}>{vflags[k] ? 'ON' : 'OFF'}</Text>
                 </View>
               </Tap>
             ))}
             <Tap kind="button" radius={14} onPress={resetVinylFlags} style={{ alignSelf: 'flex-start', marginTop: 6 }}>
-              <Text style={{ color: accentText, fontWeight: '700' }}>Bật lại tất cả</Text>
+              <Text style={{ color: accentText, fontWeight: '700' }}>Restore all</Text>
             </Tap>
           </View>
         )}
@@ -167,34 +168,34 @@ export function LogScreen({ day = null }: { day?: string | null }) {
         <>
         <Tap kind="button" radius={14} onPress={() => setFpsOpen((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 }}>
           <Ionicons name="speedometer-outline" size={18} color={text} />
-          <Text style={{ flex: 1, color: text, fontWeight: '800', fontSize: 15 }}>Dò fps</Text>
-          <Text style={{ color: textSecondary, fontSize: 12 }}>{pOff ? `tắt ${pOff}` : 'đủ'}</Text>
+          <Text style={{ flex: 1, color: text, fontWeight: '800', fontSize: 15 }}>FPS diagnostics</Text>
+          <Text style={{ color: textSecondary, fontSize: 12 }}>{pOff ? `${pOff} off` : 'All on'}</Text>
           <Ionicons name={fpsOpen ? 'chevron-up' : 'chevron-down'} size={18} color={textSecondary} />
         </Tap>
         {fpsOpen && (
           <View style={{ marginTop: 8 }}>
             <Text style={{ color: textSecondary, fontSize: 12, marginBottom: 6 }}>
-              Bật đồng hồ fps → sang Thư viện cuộn thử → quay lại đây tắt một phần → cuộn lại, so số. Mỗi lần bật / tắt đều ghi vào nhật ký.
+              Enable the FPS meter, scroll Library, then disable one option and compare the results. Each change is recorded.
             </Text>
-            {([['meter', 'Đồng hồ fps (góc trên phải)'], ...PERF_FLAGS] as const).map(([k, name]) => (
+            {([['meter', 'FPS meter (top right)'], ...PERF_FLAGS] as const).map(([k, name]) => (
               <Tap kind="row" radius={12} key={k} onPress={() => setPerfFlag(k, !pflags[k])} style={styles.debugRow} hitSlop={4}>
                 <Text style={{ flex: 1, color: pflags[k] ? text : textSecondary, fontSize: 14 }}>{name}</Text>
                 <View style={[styles.pill, { backgroundColor: pflags[k] ? accent : border }]}>
-                  <Text style={{ color: pflags[k] ? onAccent : text, fontWeight: '800', fontSize: 12 }}>{pflags[k] ? 'BẬT' : 'TẮT'}</Text>
+                  <Text style={{ color: pflags[k] ? onAccent : text, fontWeight: '800', fontSize: 12 }}>{pflags[k] ? 'ON' : 'OFF'}</Text>
                 </View>
               </Tap>
             ))}
             {/* automatic benchmark: scrolls the page by itself once per switch and shows a table in the meter */}
-            <Text style={{ color: textSecondary, fontSize: 12, marginTop: 8 }}>Đo tự động: bấm nút, trong 8 giây mở đúng trang đó rồi để yên khoảng 1 phút rưỡi. Bảng kết quả hiện ở ô fps.</Text>
+            <Text style={{ color: textSecondary, fontSize: 12, marginTop: 8 }}>Automatic test: tap a button, open the matching page within 8 seconds, then leave it idle for about 90 seconds. Results appear in the FPS meter.</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
-              {([['library', 'Thư viện (Playlists)'], ['home', 'Home (Song hoặc Feed)']] as const).map(([k, name]) => (
+              {([['library', 'Library (Playlists)'], ['home', 'Home']] as const).map(([k, name]) => (
                 <Tap kind="button" radius={14} key={k} onPress={() => runBench(k, name)} style={[styles.pill, { backgroundColor: accent, paddingHorizontal: 12, paddingVertical: 8 }]}>
-                  <Text style={{ color: onAccent, fontWeight: '800', fontSize: 12 }}>Đo {name}</Text>
+                  <Text style={{ color: onAccent, fontWeight: '800', fontSize: 12 }}>Test {name}</Text>
                 </Tap>
               ))}
             </View>
             <Tap kind="button" radius={14} onPress={resetPerfFlags} style={{ alignSelf: 'flex-start', marginTop: 6 }}>
-              <Text style={{ color: accentText, fontWeight: '700' }}>Bật lại tất cả</Text>
+              <Text style={{ color: accentText, fontWeight: '700' }}>Restore all</Text>
             </Tap>
           </View>
         )}
@@ -257,11 +258,11 @@ export function LogScreen({ day = null }: { day?: string | null }) {
       <View style={styles.rowHead}>
         <View style={[styles.dot, { backgroundColor: TAG_COLOR[item.tag] }]} />
         <Text style={[styles.mono, { color: textSecondary }]}>{fmtTime(item.t)}</Text>
-        <Text style={[styles.mono, { color: TAG_COLOR[item.tag], fontWeight: '700' }]}>{item.tag}</Text>
+        <Text style={[styles.mono, { color: TAG_COLOR[item.tag], fontWeight: '700' }]}>{label(item.tag)}</Text>
         {item.bg && <Text style={[styles.mono, { color: textSecondary }]}>{t('log.bg')}</Text>}
       </View>
       <Text style={[styles.msg, { color: item.tag === 'error' ? TAG_COLOR.error : text }]} selectable>
-        {item.msg}
+        {formatLogMessage(item.msg)}
       </Text>
     </Tap>
   );

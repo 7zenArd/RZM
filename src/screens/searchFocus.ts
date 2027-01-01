@@ -13,7 +13,7 @@ export function requestSearchFocus() {
       const dt = Date.now() - t0;
       if (dt > 50) {
         const { log } = require('../data/applog') as typeof import('../data/applog');
-        log('jank', `bật bàn phím trang Tìm kiếm: ${dt}ms`);
+        log('jank', `Open Search keyboard: ${dt}ms`);
       }
     }, 120);
   } else pending = true;

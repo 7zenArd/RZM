@@ -46,7 +46,7 @@ export async function syncSession() {
       // ngay) thì GIỮ đăng nhập — trước đây mọi lỗi đều đẩy người dùng về màn đăng nhập
       const status = (error as any)?.status as number | undefined;
       const definite = !error || status === 400 || status === 401 || status === 403;
-      log('ui', `phiên đăng nhập: không còn phiên (${error ? `lỗi ${status ?? '?'}: ${error.message}` : 'máy không lưu phiên'}) → ${definite ? 'đăng xuất' : 'giữ đăng nhập'}`);
+      log('ui', `Login session missing (${error ? `error ${status ?? '?'}: ${error.message}` : 'no session stored on device'}) → ${definite ? 'sign out' : 'keep signed in'}`);
       if (definite) kvSet(CURRENT, null);
     }
     // Bản cũ chưa lưu id tài khoản: bổ sung (hồ sơ / bài đăng giờ lưu riêng theo từng tài khoản)

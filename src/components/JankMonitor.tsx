@@ -13,7 +13,7 @@ import { crumb, getLogContext, justResumed, log } from '../data/applog';
 const marks: Record<string, number> = {};
 export function markRender(name: string) {
   marks[name] = performance.now();
-  crumb(`vẽ ${name}`);
+  crumb(`render ${name}`);
 }
 function recent(ms: number) {
   const now = performance.now();
@@ -22,13 +22,13 @@ function recent(ms: number) {
     .map(([k, t]) => [k, Math.round(now - t)] as const)
     .filter(([, a]) => a <= win)
     .sort((a, b) => a[1] - b[1])
-    .map(([k, a]) => `${k} ${a}ms trước`);
-  return list.length ? ` · vừa vẽ lại: ${list.join(', ')}` : ' · không phần nào vừa vẽ lại';
+    .map(([k, a]) => `${k} ${a}ms ago`);
+  return list.length ? ` · recently rendered: ${list.join(', ')}` : ' · no recent renders';
 }
 function report(ms: number) {
   if (justResumed()) return;
   const c = getLogContext();
-  log('jank', `giao diện khựng ${ms}ms${c ? ` · ${c}` : ''}${recent(ms)}`);
+  log('jank', `UI stalled for ${ms}ms${c ? ` · ${c}` : ''}${recent(ms)}`);
 }
 
 // ---------------- Đo thời gian vẽ lại của một màn hình ----------------
@@ -49,8 +49,8 @@ export function useRenderProbe(name: string, deps: Record<string, unknown>) {
     // > 1 giây: không phải thời gian vẽ — màn đang đóng băng (tab ẩn) đã vẽ xong từ trước, tới lúc hiện lại React mới "chốt" nó.
     // Bản trước ghi thành "vẽ lại Home: 4121ms" gây hiểu nhầm → giờ bỏ qua
     if (dt > 1000) return;
-    const why = changed == null ? 'lần đầu' : changed.length ? `đổi: ${changed.join(', ')}` : 'trang cha vẽ lại / state riêng';
-    log('jank', `vẽ lại ${name}: ${Math.round(dt)}ms (lần ${n.current}) · ${why}`);
+    const why = changed == null ? 'first render' : changed.length ? `changed: ${changed.join(', ')}` : 'parent render / local state';
+    log('jank', `Render ${name}: ${Math.round(dt)}ms (occurrence ${n.current}) · ${why}`);
   });
 }
 
@@ -81,7 +81,7 @@ function jsTick() {
 }
 
 export function beginMotion(label: string, note = '') {
-  if (cur) endMotion('bị chuyển động khác chen ngang');
+  if (cur) endMotion('interrupted by another transition');
   const now = performance.now();
   cur = { label, at: Date.now(), jsWorst: 0, jsLast: now, raf: 0, note };
   cur.raf = requestAnimationFrame(jsTick);
@@ -108,13 +108,14 @@ export function endMotion(extra = '') {
   const dropped = M.dropped.value;
   const blur = noteBlurMotion(c.label, frames, dropped);
   if (blur) log('perf', blur);
-  const where = (t: number) => (t < ms * 0.25 ? 'đầu' : t > ms * 0.75 ? 'cuối' : 'giữa');
+  const where = (t: number) => (t < ms * 0.25 ? 'start' : t > ms * 0.75 ? 'end' : 'middle');
   const dropAt = M.drops.value.slice(0, 6).map((t) => `${Math.round(t)}ms(${where(t)})`).join(', ');
+  const labels: Record<string, string> = { 'đổi tab': 'Switch tab', 'vuốt quay lại': 'Swipe back', 'thu dock': 'Collapse dock', 'mở dock': 'Expand dock', 'kính lúp dock': 'Dock magnifier', 'mở player': 'Open player', 'đóng player': 'Close player', 'vuốt player xuống': 'Swipe player down', 'xoay màn hình': 'Rotate screen' };
   const parts = [
-    `${c.label}: ${ms}ms, ${frames} khung (~${fps}/${Math.round(1000 / base)} fps)`,
-    dropped ? `rớt ${dropped} khung: ${dropAt}` : 'không rớt khung',
-    `khung dài nhất ${Math.round(M.worst.value)}ms (${where(M.worstAt.value)})`,
-    `JS lặng lâu nhất ${Math.round(c.jsWorst)}ms`,
+    `${labels[c.label] ?? c.label}: ${ms}ms, ${frames} frames (~${fps}/${Math.round(1000 / base)} fps)`,
+    dropped ? `${dropped} dropped frames: ${dropAt}` : 'no dropped frames',
+    `longest frame ${Math.round(M.worst.value)}ms (${where(M.worstAt.value)})`,
+    `longest JS pause ${Math.round(c.jsWorst)}ms`,
   ];
   if (c.note) parts.push(c.note);
   if (extra) parts.push(extra);
@@ -224,7 +225,7 @@ export function JankMonitor() {
         return;
       }
       if (b !== lastBeat) {
-        if (told) log('jank', `giao diện chạy lại sau ${((now - stillSince) / 1000).toFixed(1)}s đứng hẳn${getLogContext() ? ` · ${getLogContext()}` : ''}`);
+        if (told) log('jank', `UI resumed after ${((now - stillSince) / 1000).toFixed(1)}s frozen${getLogContext() ? ` · ${getLogContext()}` : ''}`);
         lastBeat = b;
         stillSince = now;
         told = 0;
@@ -234,7 +235,7 @@ export function JankMonitor() {
       const step = still >= 30000 ? 3 : still >= 10000 ? 2 : still >= 2000 ? 1 : 0;
       if (step > told) {
         told = step;
-        log('jank', `giao diện đứng hẳn ${Math.round(still / 1000)}s (luồng JS vẫn chạy, chưa chạy lại)${getLogContext() ? ` · ${getLogContext()}` : ''}${recent(still)}`);
+        log('jank', `UI frozen for ${Math.round(still / 1000)}s (JS thread still running)${getLogContext() ? ` · ${getLogContext()}` : ''}${recent(still)}`);
       }
     }, 500);
     const sub = AppState.addEventListener('change', (st) => {
@@ -261,7 +262,7 @@ export function JankMonitor() {
     const land = width > height;
     if (land === landRef.current) return;
     landRef.current = land;
-    beginMotion('xoay màn hình', `${land ? 'dọc → ngang' : 'ngang → dọc'} · ${getLogContext()}`);
+    beginMotion('xoay màn hình', `${land ? 'portrait → landscape' : 'landscape → portrait'} · ${getLogContext()}`);
     const id = setTimeout(() => endMotion(), 900);
     return () => clearTimeout(id);
   }, [width, height]);
@@ -320,7 +321,7 @@ export function Prof({ id, children }: { id: string; children: React.ReactNode }
   useLayoutEffect(() => {
     const dt = performance.now() - t0;
     if (dt < 12 || dt > 1000 || justResumed()) return;
-    log('jank', `đo ${id}: ${Math.round(dt)}ms (${n.current === 1 ? 'dựng mới' : 'vẽ lại'})`);
+    log('jank', `Timing ${id}: ${Math.round(dt)}ms (${n.current === 1 ? 'initial render' : 're-render'})`);
   });
   return <>{children}</>;
 }

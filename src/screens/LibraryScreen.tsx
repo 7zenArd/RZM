@@ -325,7 +325,7 @@ export function LibraryScreen() {
   const offlineNow = useOffline();
   const onlyDl = useOnlyDownloaded() || offlineNow;
   const enter = useRotateEnter();
-  useRenderProbe('Thư viện', { theme, landscape, t, profile, pad, width, height, library, push, onlyDl });
+  useRenderProbe('Library', { theme, landscape, t, profile, pad, width, height, library, push, onlyDl });
   const hasDownloads = (i: Item) => {
     if (i.kind === 'downloads') return true;
     if (i.kind === 'album' || i.kind === 'playlist') return keptHasDownloads(i.kind, i.id.replace(/^(album|playlist):/, ''));

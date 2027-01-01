@@ -34,6 +34,7 @@ import { useCoverTint } from '../theme/coverTint';
 import { HAND_FONT, useFontsReady } from '../theme/fonts';
 import { useT } from '../i18n';
 import { SURGE, buildBeach, sandTitle, shoreOf, starPath, swellPhase } from './beachFlat';
+import { BeachFish, BeachShells } from './beachLife';
 
 const SAND = '#EAD2A6';
 const LIP = 'rgba(40,22,6,0.3)';
@@ -402,6 +403,7 @@ export function BeachNowPlaying({
         {/* the sea, in the shore's own axes */}
         <Group transform={axes}>
           <Path path={scene.shoreGrains} color={SAND} />
+          <BeachShells length={shore.len} time={time} seed={track.id} />
           <Path path={scene.wet} color="rgba(70,38,10,0.2)" />
           <Group transform={surge}>
             <Path path={shallow} color={sea.light} />
@@ -416,6 +418,7 @@ export function BeachNowPlaying({
             <Path path={lip} color={sea.shade} opacity={0.5} />
             <Path path={foam} color={FOAM} />
           </Group>
+          <BeachFish length={shore.len} height={H} color={sea.pale} time={time} seed={track.id} />
           {scene.stars.map((s, i) => (
             <Star key={i} {...s} time={time} />
           ))}

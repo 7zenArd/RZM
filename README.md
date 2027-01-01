@@ -12,7 +12,7 @@ RZM is a music player for Android, customized by Nataa. Explore music, build you
 
 ## Download for Android
 
-Download the latest APK from [Releases](https://github.com/7zenArd/RZM/releases). RZM 1.1.7 supports Android 7.0 or later on **arm64-v8a** devices.
+Download the latest APK from [Releases](https://github.com/7zenArd/RZM/releases). RZM 1.1.8 supports Android 7.0 or later on **arm64-v8a** devices.
 
 The APK is signed with RZM's release key and can update a compatible installation signed with the same key. Online features depend on network and service availability. Not every device configuration has been tested.
 

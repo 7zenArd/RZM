@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { useT } from '../i18n';
 import { dayOf, getDayLines, type DayMeta } from '../data/applog';
+import { formatLogMessage } from '../data/logText';
 import { Tap } from '../components/Tap';
 
 // Settings › Log overview: the days that have a log, as a list (A) or a month calendar (B).
@@ -168,7 +169,7 @@ export function LogCalendar({ days, label, onOpen, onSend }: Props) {
           <View style={[styles.preview, { borderColor: border }]}>
             {preview.map((l, i) => (
               <Text key={i} numberOfLines={1} style={{ color: l.tag === 'error' ? CRASH : textSecondary, fontSize: 11, fontVariant: ['tabular-nums'] }}>
-                {new Date(l.t).toTimeString().slice(0, 8)} [{l.tag}] {l.msg}
+                {new Date(l.t).toTimeString().slice(0, 8)} [{t(`log.f.${l.tag}` as any)}] {formatLogMessage(l.msg)}
               </Text>
             ))}
           </View>

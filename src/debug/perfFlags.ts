@@ -7,12 +7,12 @@ import { kvGet, kvSet } from '../data/db';
 import { log } from '../data/applog';
 
 export const PERF_FLAGS = [
-  ['headerBlur', 'Dải blur đầu trang khi cuộn (ScrollEdge)'],
-  ['heroMask', 'Góc khuyết thẻ hồ sơ (mask SVG)'],
-  ['frostBlur', 'Lớp blur của mọi ô frosted (giữ màu, bỏ blur)'],
-  ['alex', 'Alex (Skia + bay + mắt nhìn theo)'],
-  ['ambient', 'Hiệu ứng nền chạy liên tục (tuyết, lá, cảnh)'],
-  ['dockShrink', 'Dock tự thu nhỏ khi cuộn'],
+  ['headerBlur', 'Scrolling header blur (ScrollEdge)'],
+  ['heroMask', 'Profile card mask (SVG)'],
+  ['frostBlur', 'Frosted card blur'],
+  ['alex', 'Alex animation (Skia)'],
+  ['ambient', 'Animated background effects'],
+  ['dockShrink', 'Dock shrinks while scrolling'],
 ] as const;
 export type PerfFlag = (typeof PERF_FLAGS)[number][0] | 'meter';
 type Flags = Record<PerfFlag, boolean>;
@@ -38,14 +38,14 @@ function save() {
 }
 export function setPerfFlag(k: PerfFlag, on: boolean) {
   flags = { ...flags, [k]: on };
-  const name = k === 'meter' ? 'Đồng hồ fps' : PERF_FLAGS.find(([id]) => id === k)?.[1] ?? k;
+  const name = k === 'meter' ? 'FPS meter' : PERF_FLAGS.find(([id]) => id === k)?.[1] ?? k;
   const off = PERF_FLAGS.filter(([id]) => !flags[id]).map(([, n]) => n);
-  log('ui', `dò fps: ${on ? 'BẬT' : 'TẮT'} ${name} · đang tắt: ${off.length ? off.join(', ') : 'không'}`);
+  log('ui', `FPS debug: ${on ? 'ON' : 'OFF'} ${name} · disabled: ${off.length ? off.join(', ') : 'none'}`);
   save();
 }
 export function resetPerfFlags() {
   flags = { ...DEFAULTS, meter: flags.meter };
-  log('ui', 'dò fps: bật lại tất cả');
+  log('ui', 'FPS debug: restored all options');
   save();
 }
 export const perfFlag = (k: PerfFlag) => flags[k];

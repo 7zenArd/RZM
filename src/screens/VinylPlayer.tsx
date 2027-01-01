@@ -269,7 +269,7 @@ export const VinylPlayer = React.memo(function VinylPlayer(p: VinylProps) {
       // ghi log NGOÀI hàm cập nhật state: React có thể gọi lại hàm đó nhiều lần → trước đây ra 5 dòng mở/đóng băng cùng 1ms
       if (fgRef.current !== on) {
         fgRef.current = on;
-        log('ui', on ? 'đĩa than: mở băng (app lên lại)' : 'đĩa than: đóng băng khi xuống nền');
+        log('ui', on ? 'Vinyl: resumed visuals (app foreground)' : 'Vinyl: paused visuals in background');
       }
       setFg(on);
     });
@@ -304,12 +304,12 @@ export const VinylPlayer = React.memo(function VinylPlayer(p: VinylProps) {
     }
     const id = setTimeout(() => {
       const { w, h } = arcSize.current;
-      const why = !dbg.arc ? 'tắt trong bảng dò lỗi' : !fg ? 'đang gỡ (app ở nền)' : w < 1 || h < 1 ? `khung vẽ ${Math.round(w)}×${Math.round(h)}` : '';
+      const why = !dbg.arc ? 'disabled in diagnostics' : !fg ? 'unmounted (app in background)' : w < 1 || h < 1 ? `canvas ${Math.round(w)}×${Math.round(h)}` : '';
       log(
         'ui',
-        `thanh thời gian: ${why ? `KHÔNG hiện — ${why}` : `có · khung ${Math.round(w)}×${Math.round(h)}`}` +
-          `${rebuilt ? ' · vừa dựng lại (đã gắn lúc player ẩn)' : ''} · ${p.isPlaying ? 'đang phát' : 'đang dừng'}` +
-          ` · ${p.duration > 0 ? `dài ${Math.round(p.duration)}s` : 'chưa có độ dài'}${p.loading ? ' · đang tải' : ''}${land ? ' · ngang' : ''}`
+        `Progress bar: ${why ? `NOT visible — ${why}` : `visible · canvas ${Math.round(w)}×${Math.round(h)}`}` +
+          `${rebuilt ? ' · rebuilt after being mounted while hidden' : ''} · ${p.isPlaying ? 'playing' : 'paused'}` +
+          ` · ${p.duration > 0 ? `duration ${Math.round(p.duration)}s` : 'duration unavailable'}${p.loading ? ' · loading' : ''}${land ? ' · landscape' : ''}`
       );
     }, 400);
     return () => clearTimeout(id);
@@ -364,10 +364,10 @@ export const VinylPlayer = React.memo(function VinylPlayer(p: VinylProps) {
         cancelAnimation(rot);
         const from = rot.value % 360;
         rot.value = withRepeat(withTiming(from + 360, { duration: 60000 / RPM, easing: Easing.linear }), -1, false);
-        log('ui', 'đĩa: đáng lẽ đang quay mà đứng yên → cho quay lại');
+        log('ui', 'Vinyl: record stopped unexpectedly → restarting rotation');
       } else if (!spinning) {
-        const why = !playing ? 'nhạc đang dừng' : !fg ? 'app ở nền' : !spin ? 'tắt trong bảng dò lỗi' : reduced ? 'máy bật Giảm chuyển động' : 'chưa mở xong';
-        log('ui', `đĩa: đứng · vì ${why}`);
+        const why = !playing ? 'music paused' : !fg ? 'app in background' : !spin ? 'disabled in diagnostics' : reduced ? 'Reduce Motion enabled' : 'player still opening';
+        log('ui', `Vinyl: record stopped · ${why}`);
       }
     }, 800);
     return () => clearTimeout(id);
@@ -488,13 +488,13 @@ export const VinylPlayer = React.memo(function VinylPlayer(p: VinylProps) {
     const commit = (v: number) => {
       const q = seekRef.current;
       hold(v);
-      log('music', `thanh thời gian đĩa than: tua tới ${(v * q.duration).toFixed(1)}/${q.duration.toFixed(1)}s`);
+      log('music', `Vinyl seek bar: seek to ${(v * q.duration).toFixed(1)}/${q.duration.toFixed(1)}s`);
       if (q.duration > 0) q.seekTo(v * q.duration);
     };
-    const note = (msg: string) => log('music', `thanh thời gian đĩa than: ${msg}`);
+    const note = (msg: string) => log('music', `Vinyl seek bar: ${msg}`);
     const drop = () => {
       hold(-1);
-      log('music', 'thanh thời gian đĩa than: cử chỉ tua bị huỷ hoặc tay rời khỏi cung (không tua)');
+      log('music', 'Vinyl seek bar: gesture cancelled or left the arc (no seek)');
     };
     const local = (x: number, y: number, k: number) => {
       'worklet';
@@ -518,7 +518,7 @@ export const VinylPlayer = React.memo(function VinylPlayer(p: VinylProps) {
       const st = startSV.value;
       if (!dragSV.value && Math.hypot(x - st.x, y - st.y) > 6) {
         dragSV.value = 1;
-        scheduleOnRN(note, 'bắt đầu kéo');
+        scheduleOnRN(note, 'drag started');
       }
       if (!dragSV.value) return;
       // The finger has left the arc (more than 60px off it): this is a swipe, not a seek. Drop the scrub so lifting the
@@ -562,7 +562,7 @@ export const VinylPlayer = React.memo(function VinylPlayer(p: VinylProps) {
           startSV.value = { x: t0.x, y: t0.y };
           posSV.value = withTiming(v, SEEK_GLIDE); // chạm: trượt nhẹ tới đó
           scheduleOnRN(hold, v);
-          scheduleOnRN(note, `chạm ở ${Math.round(v * 100)}%`);
+          scheduleOnRN(note, `touched at ${Math.round(v * 100)}%`);
           GestureStateManager.activate(e.handlerTag);
         } else GestureStateManager.fail(e.handlerTag);
       },
@@ -810,7 +810,9 @@ function Frost({ radius }: { radius: number }) {
 }
 
 // Nền: khói màu tách từ ảnh bìa (theme/effects/smoke.ts), cuộn liên tục với nhịp vừa phải. Đổi bài: màu khói chuyển dần (~1s)
-const SMOKE_DIV = 5; // vẽ ở 1/5 kích thước rồi phóng to
+// Smoke is deliberately soft: a 1/6-size surface keeps the same shader and
+// motion while shading about 30% fewer pixels than the previous 1/5 surface.
+const SMOKE_DIV = 6;
 const FALLBACK: number[][] = [
   [0.16, 0.2, 0.4],
   [0.45, 0.3, 0.6],
@@ -1057,7 +1059,7 @@ const VinylArc = React.memo(function VinylArc({
 }) {
   const t = useT();
   const progress = useProgress();
-  markRender('thanh thời gian');
+  markRender('progress bar');
   // đang kéo tua (cử chỉ tua nằm ở VinylPlayer): số giờ bên trái chỉ cập nhật khi đổi sang GIÂY khác (không vẽ lại mỗi khung)
   const durSV = useSharedValue(duration);
   useEffect(() => {

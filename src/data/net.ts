@@ -16,7 +16,7 @@ function set(v: boolean) {
   if (offline === v) return;
   offline = v;
   if (v) alexReact('sad');
-  log('ui', v ? 'mất mạng → chế độ offline (chỉ phát bài đã tải)' : 'có mạng lại');
+  log('ui', v ? 'Connection lost → offline mode (downloaded tracks only)' : 'Connection restored');
   listeners.forEach((l) => l());
   schedule();
 }

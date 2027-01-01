@@ -149,7 +149,7 @@ export function ThemeStudioScreen() {
   const blurPick = useBlurPick();
   const haze = theme.style === 'haze'; // light / dark and the button colour; no photo behind, no glass to tune
   const hasMedia = bg.type !== 'preset' && !!bg.uri;
-  useRenderProbe('Giao diện (studio)', { theme, width, picking, pad });
+  useRenderProbe('Appearance studio', { theme, width, picking, pad });
 
   const dimS = useThrottle((v: number) => setBackground({ dim: Math.round(v * 0.8 * 100) / 100 }));
   const blurS = useThrottle((v: number) => setGlassBlur(Math.round(v * 100)));

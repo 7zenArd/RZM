@@ -85,5 +85,5 @@ export async function markAllRead() {
   if (!currentAccount()) return;
   set(0);
   const { error } = await sb().rpc('read_notifications', { p_id: null });
-  if (error) log('ui', `thông báo: đánh dấu đã đọc lỗi ${error.message}`);
+  if (error) log('ui', `Notification: could not mark as read: ${error.message}`);
 }

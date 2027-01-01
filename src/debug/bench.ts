@@ -66,26 +66,26 @@ export async function runBench(name: 'library' | 'home', label: string) {
   try {
     setPerfFlagsQuiet({ meter: true });
     for (let s = 8; s > 0; s--) {
-      set({ phase: 'wait', note: `Mở ${label} · ${s}s`, rows: [] });
+      set({ phase: 'wait', note: `Open ${label} · ${s}s`, rows: [] });
       await sleep(1000);
     }
     const allOn = Object.fromEntries(PERF_FLAGS.map(([k]) => [k, true])) as Record<PerfFlag, boolean>;
     const allOff = Object.fromEntries(PERF_FLAGS.map(([k]) => [k, false])) as Record<PerfFlag, boolean>;
     const configs: [string, Partial<Record<PerfFlag, boolean>>][] = [
-      ['Bật hết', allOn],
+      ['All on', allOn],
       ...PERF_FLAGS.map(([k, n]) => [`− ${n.split(' (')[0]}`, { ...allOn, [k]: false }] as [string, Partial<Record<PerfFlag, boolean>>]),
-      ['Tắt hết', allOff],
+      ['All off', allOff],
     ];
     const rows: BenchState['rows'] = [];
     for (let i = 0; i < configs.length; i++) {
       const [cname, flags] = configs[i];
       const target = targets[name];
       if (!target) {
-        set({ phase: 'done', note: `Không thấy trang ${label} để cuộn`, rows });
+        set({ phase: 'done', note: `Could not find ${label} to scroll`, rows });
         return;
       }
       setPerfFlagsQuiet({ ...flags, meter: true });
-      set({ phase: 'run', note: `Đo ${i + 1}/${configs.length}: ${cname}`, rows });
+      set({ phase: 'run', note: `Testing ${i + 1}/${configs.length}: ${cname}`, rows });
       target(0);
       await sleep(1500); // let the switch settle (views mount / unmount)
       const l0 = lostFrames.value;
@@ -94,8 +94,8 @@ export async function runBench(name: 'library' | 'home', label: string) {
       rows.push({ name: cname, lost, pct: Math.round((lost * 1000) / ((RUN_MS / 1000) * 120)) / 10 });
       await sleep(300);
     }
-    log('perf', `đo tự động ${label} (6s mỗi lượt, khung rớt): ${rows.map((r) => `${r.name} = ${r.lost} (${r.pct}%)`).join(' · ')}`);
-    set({ phase: 'done', note: `Xong: ${label}`, rows });
+    log('perf', `Automatic benchmark ${label} (6s per run, dropped frames): ${rows.map((r) => `${r.name} = ${r.lost} (${r.pct}%)`).join(' · ')}`);
+    set({ phase: 'done', note: `Finished: ${label}`, rows });
   } finally {
     setPerfFlagsQuiet({ ...before });
     running = false;
