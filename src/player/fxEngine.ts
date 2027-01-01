@@ -796,6 +796,7 @@ let input: Node | null = null; // nguồn → input → equalizer → feed → (
 let feed: Node | null = null; // what every effect chain reads from: the equalizer's output
 let master: Node | null = null;
 let duckNode: Node | null = null;
+let transportNode: Node | null = null;
 let chain: { key: string; exit: Node; stop: () => void } | null = null;
 const chainKey = () => `${mode}|${reverbOn() ? 'reverb' : ''}`;
 
@@ -843,9 +844,19 @@ function context(): Ctx | null {
     master.gain.value = mix * audio().getUserVolume() * audio().getSleepFade(); // already 1 when the first song waits for the effects
     duckNode = ctx.createGain();
     duckNode.gain.value = duck;
+    transportNode = ctx.createGain();
+    transportNode.gain.value = audio().getTransportFade();
     master.connect(duckNode);
-    duckNode.connect(limiter(ctx));
+    duckNode.connect(transportNode);
+    transportNode.connect(limiter(ctx));
     audio().onUserVolume(() => setMix(mix, 0.05));
+    audio().onTransportFade((value) => {
+      if (!ctx || !transportNode) return;
+      const now = ctx.currentTime;
+      transportNode.gain.cancelScheduledValues(now);
+      transportNode.gain.setValueAtTime(transportNode.gain.value, now);
+      transportNode.gain.linearRampToValueAtTime(value, now + 0.02);
+    });
   } catch (e) {
     console.warn('[fx] AudioContext', e);
     ctx = null;

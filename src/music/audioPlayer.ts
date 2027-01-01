@@ -26,9 +26,63 @@ let fxMix = 0;
 let duck = 1; // hạ nhỏ tạm thời khi đổi chế độ âm thanh (nhỏ xuống rồi to dần lên)
 let xIn = 1; // crossfade: bài mới to dần từ 0 lên 1
 let sleepFade = 1; // sleep timer: fades to 0 over the last 30 s before it pauses (sleepTimer.ts)
+let transportFade = 1;
+let transportTimer: ReturnType<typeof setInterval> | null = null;
+let transportIntent: boolean | null = null;
+const transportListeners = new Set<(v: number) => void>();
 const volListeners = new Set<(v: number) => void>();
 function applyVolume() {
-  if (pl) pl.volume = userVol * (1 - fxMix) * duck * xIn * sleepFade;
+  if (pl) pl.volume = userVol * (1 - fxMix) * duck * xIn * sleepFade * transportFade;
+}
+export function getTransportFade() { return transportFade; }
+export function onTransportFade(cb: (v: number) => void) {
+  transportListeners.add(cb);
+  return () => { transportListeners.delete(cb); };
+}
+function setTransportFade(value: number) {
+  transportFade = Math.max(0, Math.min(1, value));
+  applyVolume();
+  transportListeners.forEach((cb) => cb(transportFade));
+}
+function cancelTransportFade() {
+  if (transportTimer) clearInterval(transportTimer);
+  transportTimer = null;
+  transportIntent = null;
+}
+// Keep transport fades independent of the user's volume, sleep timer and effect transitions.
+function fadeTransport(play: boolean) {
+  const p = getPlayer();
+  cancelTransportFade();
+  endCrossfade(); // avoid leaving the outgoing track audible while pausing
+  transportIntent = play;
+  if (play && !p.playing) {
+    setTransportFade(0);
+    p.play();
+  }
+  const from = transportFade;
+  const target = play ? 1 : 0;
+  const started = Date.now();
+  const duration = 800 * Math.abs(target - from);
+  const finish = () => {
+    cancelTransportFade();
+    setTransportFade(target);
+    if (!play) p.pause();
+  };
+  if (duration < 1 || AppState.currentState !== 'active') { finish(); return; }
+  transportTimer = setInterval(() => {
+    const t = Math.min(1, (Date.now() - started) / duration);
+    const smooth = t * t * (3 - 2 * t);
+    setTransportFade(from + (target - from) * smooth);
+    if (t >= 1) finish();
+  }, 20);
+}
+export function toggleTransport() {
+  const playing = transportIntent ?? getPlayer().playing;
+  fadeTransport(!playing);
+}
+export function pauseTransport() {
+  if (transportIntent === false || (transportIntent === null && !getPlayer().playing)) return;
+  fadeTransport(false);
 }
 export function getUserVolume() {
   return userVol;
@@ -100,6 +154,8 @@ export function getPlayer(): AudioPlaylist {
     pl.addListener('trackChanged', ({ currentIndex }) => {
       const key = keys[currentIndex];
       if (!key || key === currentKey) return; // do chính app vừa yêu cầu → app đã biết rồi
+      cancelTransportFade();
+      setTransportFade(1);
       currentKey = key;
       trackListener?.(key);
     });
@@ -129,6 +185,8 @@ export function audioBusy(): boolean {
 }
 // just before the JS is restarted: stop and release every native player, so nothing is left playing on its own
 export function releaseForReload() {
+  cancelTransportFade();
+  setTransportFade(1);
   endCrossfade();
   const p = pl;
   pl = null;
@@ -142,6 +200,8 @@ export function releaseForReload() {
 }
 
 export function startTrack(key: string, uri: string, prev?: { key: string; uri: string } | null) {
+  cancelTransportFade();
+  setTransportFade(1);
   lastStartAt = Date.now();
   const p = getPlayer();
   const cur = p.currentIndex;
@@ -318,6 +378,12 @@ function stepFade() {
 }
 // Leaving the app (screen off, another app) in the middle of a fade: finish it now, new song at full volume
 AppState.addEventListener('change', (s) => {
+  if (s !== 'active' && transportIntent !== null) {
+    const shouldPlay = transportIntent;
+    cancelTransportFade();
+    setTransportFade(shouldPlay ? 1 : 0);
+    if (!shouldPlay) pl?.pause();
+  }
   if (s !== 'active' && xState !== 'idle') endCrossfade();
 });
 
