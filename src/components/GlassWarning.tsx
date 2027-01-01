@@ -103,6 +103,11 @@ function Sheet({ ask, onClose }: { ask: Ask; onClose: () => void }) {
                 <View style={{ padding: 3, borderRadius: 21, borderCurve: 'continuous', borderWidth: 2.5, borderColor: on === i ? look.ink : 'transparent' }}>
                   <View style={[styles.phone, { width: w, height: h, borderColor: `${look.soft.slice(0, 7)}55` }]}>
                     <Image source={look.dark ? p.dark : p.light} resizeMode="cover" fadeDuration={0} style={{ width: w, height: Math.round(w * RATIO) }} />
+                    {/* The artwork predates RZM's Home header; cover its old logo and removed Song/Feed switch. */}
+                    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: Math.round(w * RATIO) * 0.165, paddingTop: Math.round(w * RATIO) * 0.06, paddingHorizontal: w * 0.06, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: look.dark ? '#101114' : '#F7F7F8' }}>
+                      <Image source={require('../../assets/third-party/rechord/icon.png')} resizeMode="contain" style={{ width: 23 * w / 180, height: 23 * w / 180, borderRadius: 5 * w / 180 }} />
+                      <View style={{ width: 19 * w / 180, height: 19 * w / 180, borderRadius: 10 * w / 180, backgroundColor: look.dark ? '#24252B' : '#E4E4E8' }} />
+                    </View>
                   </View>
                 </View>
                 <Text numberOfLines={1} style={{ color: on === i ? look.ink : look.soft, fontSize: 14, lineHeight: 20, fontWeight: '600', marginTop: 8 }}>{nameOf(i)}</Text>
