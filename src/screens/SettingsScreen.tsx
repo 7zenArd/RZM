@@ -10,6 +10,8 @@ import { ProfileEditSheet } from '../components/ProfileEditSheet';
 import { fxLogText } from '../player/fxEngine';
 import { setShowListening, useShowListening } from '../data/presence';
 import { backupEnabled, setBackupEnabled, startBackup, useBackupStatus } from '../data/backup';
+import { checkAndroidUpdate, isAndroidUpdateSupported } from '../data/androidUpdate';
+import { showAndroidRelease } from '../components/AndroidUpdateNotice';
 import React from 'react';
 import { Alert, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Image } from '../components/kit/Img';
@@ -113,6 +115,8 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
   const backupStatus = useBackupStatus();
   const profile = useProfile();
   const [editOpen, setEditOpen] = React.useState(false);
+  const [checkingUpdate, setCheckingUpdate] = React.useState(false);
+  const checkingUpdateRef = React.useRef(false);
   const [streakVisible, setStreakVisible] = React.useState(true);
   React.useEffect(() => onTabShown((tab) => {
     setStreakVisible(asPage || tab === 'settings');
@@ -122,7 +126,7 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
   const historyOff = useHistoryPaused();
   const isAdmin = useIsAdmin();
   const enter = useRotateEnter();
-  useRenderProbe('Cài đặt', { theme, landscape, t, push, pad, session, profile, syncErr });
+  useRenderProbe('Settings', { theme, landscape, t, push, pad, session, profile, syncErr });
   const pop = theme.style === 'pop';
   const { text, textSecondary } = theme.colors;
 
@@ -263,6 +267,19 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
   );
 
   const versionText = useVersionText();
+  const checkForUpdate = async () => {
+    if (checkingUpdateRef.current) return;
+    checkingUpdateRef.current = true;
+    setCheckingUpdate(true);
+    try {
+      const result = await checkAndroidUpdate(true);
+      if (result.status === 'available') showAndroidRelease(result.release, t);
+      else Alert.alert(t('apkUpdate.check'), t(result.status === 'current' ? 'apkUpdate.current' : result.status === 'unsupported' ? 'apkUpdate.unsupported' : 'apkUpdate.unavailable'));
+    } finally {
+      checkingUpdateRef.current = false;
+      setCheckingUpdate(false);
+    }
+  };
   const help = (
     <Group label={t('settings.group.help')} color={GROUP_COLORS.pink}>
       {/* 12/12 (Tyson): the Log and the Audio log show only in RZM Lab (the closed beta); the stable app reports errors
@@ -274,6 +291,7 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
       {isAdmin && <Row first={!lab} left={<IconTile name="shield-checkmark" />} title="Admin" hint="Devices, health, logs" onPress={() => push({ type: 'admin' })} right={<Chevron />} />}
       {/* Tap to share / copy it (handy when reporting a bug) */}
       <Row first={!lab && !isAdmin} left={<IconTile name="information-circle" />} title={t('settings.version')} hint={versionText || '…'} onPress={() => versionText && Share.share({ message: `RZM ${versionText}` }).catch(() => {})} />
+      {isAndroidUpdateSupported() && <Row left={<IconTile name="cloud-download" />} title={t('apkUpdate.check')} hint={checkingUpdate ? t('apkUpdate.checking') : undefined} onPress={checkForUpdate} right={<Chevron />} />}
       <Row left={<IconTile name="code-slash" />} title="Developed by Nataa" />
     </Group>
   );

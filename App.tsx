@@ -78,6 +78,7 @@ import { AmbientEffect } from './src/components/AmbientLayer';
 import { musicSupported, ytmusic } from './src/music/lazy';
 import { ThemeTransition } from './src/theme/ThemeTransition';
 import { AppUpdater } from './src/components/AppUpdater';
+import { AndroidUpdateNotice } from './src/components/AndroidUpdateNotice';
 import { AppGateLock } from './src/components/AppGateLock';
 import { GlassWarningHost } from './src/components/GlassWarning';
 import { StatusVeil } from './src/components/TabHeader';
@@ -720,7 +721,7 @@ function Root() {
   const openPlayer = useCallback(() => setTab('player'), []);
   const playerEl = useMemo(() => <NowPlayingMemo onClose={closePlayer} />, [closePlayer]);
   const dockGo = useCallback((t: TabId) => goRef.current(t), []);
-  useRenderProbe('khung app', { tab, lastTab, stack: nav.stack, theme, landscape });
+  useRenderProbe('app frame', { tab, lastTab, stack: nav.stack, theme, landscape });
   // Tab đã mở thì giữ lại (chỉ ẩn đi), không dựng lại từ đầu mỗi lần bấm dock.
   // Trước đây mỗi lần đổi tab là dựng lại cả màn hình (Home, Thư viện...), luồng JS bận một lúc nên bấm dock tiếp bị "đơ"
   const visited = useRef(new Set<TabId>()).current;
@@ -750,12 +751,12 @@ function Root() {
       if (off) return;
       const id = TAB_ORDER.find((t) => !visited.has(t));
       if (!id) {
-        log('ui', 'dựng sẵn tab: xong, đóng băng lại');
+        log('ui', 'Tab preloading complete; hidden tabs frozen');
         setPreTab(null);
         return;
       }
       visited.add(id);
-      log('ui', `dựng sẵn tab: ${id}`);
+      log('ui', `Preloading tab: ${id}`);
       startTransition(() => setPreTab(id));
       timer = setTimeout(() => ric(step), 1000);
     };
@@ -869,7 +870,7 @@ function DeepLinks() {
       if (!url) return;
       const page = pageForLink(url);
       if (!page) return;
-      log('ui', `mở link: ${url}`);
+      log('ui', `Opening link: ${url}`);
       pushRef.current(page);
     };
     Linking.getInitialURL().then(open).catch(() => {});
@@ -975,26 +976,26 @@ function Boot({ children }: { children: React.ReactNode }) {
               .warmSessionIfReady()
               .then((h) => (how = h))
               .catch((e) => (how = `failed: ${String(e?.message ?? e).slice(0, 80)}`))
-              .finally(() => log('ui', `khởi động: ${parts.join(', ')}; vào app sau ${shownAt}ms (${why}); phiên phát nhạc ${how} ${Date.now() - s0}ms (chạy nền sau khi vào app) · bộ nhớ JS ${h0 || '?'} → ${heapMB() || '?'}`));
+              .finally(() => log('ui', `Startup: ${parts.join(', ')}; app shown after ${shownAt}ms (${why}); playback session ${how} ${Date.now() - s0}ms (background warm-up) · JS memory ${h0 || '?'} → ${heapMB() || '?'}`));
           } catch {}
         });
       }, 1200);
     };
-    const cap = setTimeout(() => finish('hết giờ chờ'), BOOT_MAX_MS);
+    const cap = setTimeout(() => finish('timeout'), BOOT_MAX_MS);
     // Chờ một khung hình để màn hình chờ hiện ra trước, rồi mới nạp
     const id = setTimeout(() => {
       try {
         const r0 = Date.now();
         const yt = ytmusic();
-        parts.push(`nạp youtubei ${Date.now() - r0}ms`);
+        parts.push(`load youtubei ${Date.now() - r0}ms`);
         const b0 = Date.now();
         yt.getBrowseSession()
-          .then(() => parts.push(`phiên duyệt ${Date.now() - b0}ms`))
-          .catch(() => parts.push('phiên duyệt lỗi'))
-          .finally(() => finish('đủ để hiện Home'));
+          .then(() => parts.push(`browse session ${Date.now() - b0}ms`))
+          .catch(() => parts.push('browse session error'))
+          .finally(() => finish('ready to show Home'));
       } catch (e) {
         console.warn('[boot] preload', e);
-        finish('lỗi nạp');
+        finish('load error');
       }
     }, 16);
     return () => {
@@ -1042,6 +1043,7 @@ export default function App() {
               <Boot>
                 {/* Tự kiểm tra và tải bản cập nhật (không cần cài lại app) */}
                 <AppUpdater />
+                <AndroidUpdateNotice />
                 {/* Chưa đăng nhập: màn đăng nhập (Khách / Tài khoản XYZ / Google) */}
                 <AuthGate>
                   <ThemeTransition>

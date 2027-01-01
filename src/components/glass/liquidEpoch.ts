@@ -1,4 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 import { log } from '../../data/applog';
 
 // Real iOS Liquid Glass everywhere (material 'liquid', Tyson 05/12: "use the dock's glass on everything").
@@ -34,7 +35,9 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>();
 export function bumpLiquid(reason: string, delayMs = 0, scope: 'all' | 'screen' = 'all') {
   // 16/12: the real iOS glass is gone (Glass.tsx), and every bump re-rendered every glass in the app (tab switch, page,
   // player open / close, app return) for nothing. Kept as a no-op so the callers in App.tsx need not change.
-  if (!ENABLED) return;
+  // Only native iOS Liquid Glass subscribes to these refreshes. Android and web
+  // use the self-drawn glass and gain nothing from scheduling timers or logs.
+  if (!ENABLED || Platform.OS !== 'ios') return;
   const old = timers.get(reason);
   if (old) clearTimeout(old);
   timers.set(
@@ -47,7 +50,7 @@ export function bumpLiquid(reason: string, delayMs = 0, scope: 'all' | 'screen' 
         tabEpoch[activeTab] = (tabEpoch[activeTab] ?? 0) + 1; // only the tab on screen, never the hidden ones
       }
       // in the app's own Log (Settings → Log) too, so a report of black glass can be matched to the last rebuild
-      log('ui', `kính iOS: dựng lại #${epoch}.${screenEpoch} (${reason}${scope === 'screen' ? ', trong trang' : ''})`);
+      log('ui', `iOS glass: rebuilt #${epoch}.${screenEpoch} (${reason}${scope === 'screen' ? ', in page' : ''})`);
       subs.forEach((f) => f());
     }, delayMs)
   );

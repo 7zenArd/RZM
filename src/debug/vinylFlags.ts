@@ -7,15 +7,15 @@ import { kvGet, kvSet } from '../data/db';
 import { log } from '../data/applog';
 
 export const VINYL_FLAGS = [
-  ['smoke', 'Nền khói (shader Skia)'],
-  ['coverColor', 'Tách màu ảnh bìa'],
-  ['spin', 'Đĩa xoay'],
-  ['label', 'Ảnh bìa trên đĩa'],
-  ['disc', 'Mặt đĩa + viền'],
-  ['ghost', 'Vòng thanh thời gian giả'],
-  ['arc', 'Thanh thời gian (Skia)'],
-  ['lyricsPre', 'Khung lời dựng sẵn'],
-  ['lyricsFetch', 'Tải lời sẵn khi mở player'],
+  ['smoke', 'Smoke background (Skia shader)'],
+  ['coverColor', 'Extract cover colors'],
+  ['spin', 'Spinning record'],
+  ['label', 'Cover art on record'],
+  ['disc', 'Record surface and rim'],
+  ['ghost', 'Decorative progress ring'],
+  ['arc', 'Progress bar (Skia)'],
+  ['lyricsPre', 'Pre-rendered lyrics'],
+  ['lyricsFetch', 'Preload lyrics when opening player'],
 ] as const;
 export type VinylFlag = (typeof VINYL_FLAGS)[number][0];
 type Flags = Record<VinylFlag, boolean>;
@@ -40,7 +40,7 @@ export function setVinylFlag(k: VinylFlag, on: boolean) {
   } catch {}
   const name = VINYL_FLAGS.find(([id]) => id === k)?.[1] ?? k;
   const off = VINYL_FLAGS.filter(([id]) => !flags[id]).map(([, n]) => n);
-  log('ui', `dò lỗi: ${on ? 'BẬT' : 'TẮT'} ${name} · đang tắt: ${off.length ? off.join(', ') : 'không'}`);
+  log('ui', `Debug: ${on ? 'ON' : 'OFF'} ${name} · disabled: ${off.length ? off.join(', ') : 'none'}`);
   subs.forEach((f) => f());
 }
 export function resetVinylFlags() {
@@ -48,7 +48,7 @@ export function resetVinylFlags() {
   try {
     kvSet(KEY, flags);
   } catch {}
-  log('ui', 'dò lỗi: bật lại tất cả');
+  log('ui', 'Debug: restored all options');
   subs.forEach((f) => f());
 }
 export function useVinylFlags(): Flags {

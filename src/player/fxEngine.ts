@@ -246,7 +246,7 @@ function glideTo(target: number, done?: () => void) {
       stopGlide();
       liveRate = target;
       audio().setRate(target);
-      flog('không trượt tốc độ được → crossfade');
+      flog('Speed transition unavailable → using crossfade');
       crossfadeSource().finally(() => done?.());
       return;
     }
@@ -298,7 +298,7 @@ async function crossfadeSource() {
     stuck = { p: -1, at: Date.now() };
     setTimeout(() => old.close(), FADE * 1000 + 200);
   } catch (e) {
-    flog(`crossfade lỗi: ${String(e)}`);
+    flog(`Crossfade error: ${String(e)}`);
     reopen();
   }
 }
@@ -334,7 +334,7 @@ function engineSetMode(m: FxMode) {
   const live = heard();
   const hallEdge = alone(m) || alone(mode);
   mode = m;
-  flog(`chế độ → ${m}`);
+  flog(`Audio mode → ${m}`);
   if (hallEdge) {
     applyEq();
     const r = rate();
@@ -674,7 +674,7 @@ function eqChanged(next: EqState) {
     if (want === eqLive) return;
     const wasOn = engineOn();
     eqLive = want;
-    flog(want ? `equalizer bật (${eq.kind} · ${eq.preset[eq.kind]})` : 'equalizer tắt');
+    flog(want ? `Equalizer on (${eq.kind} · ${eq.preset[eq.kind]})` : 'Equalizer off');
     if (wasOn === engineOn()) return; // 8D or a speed keeps the engine running either way
     const live = heard();
     if (!live) {
@@ -1667,15 +1667,15 @@ async function loadTrack(id: string) {
       s = streamSource(c, id, uri);
     } catch (e) {
       console.warn('[fx] stream', e);
-      flog(`stream lỗi: ${String(e)}`);
+      flog(`Stream error: ${String(e)}`);
     }
-    flog(`mở bài ${id} bằng ${s ? 'stream' : 'buffer'}`);
+    flog(`Opening track ${id} using ${s ? 'stream' : 'buffer'}`);
     if (!s) {
       // Giải mã cả bài vào RAM chỉ dùng cho bài ngắn, khi app đang mở. Bài dài (mix 1-2 tiếng) mà giải mã cả bài thì
       // tốn hàng GB RAM và chặn luồng JS cả phút → iOS tắt app (cpu_resource_fatal). Không được thì nghe tiếng thường
       const dur = lastDuration;
       if (AppState.currentState !== 'active' || !(dur > 0) || dur > 600) {
-        throw new Error(`không giải mã cả bài (${AppState.currentState}, dài ${Math.round(dur)}s)`);
+        throw new Error(`Could not decode the full track (${AppState.currentState}, duration ${Math.round(dur)}s)`);
       }
       flushLog();
       s = await bufferSource(c, id, uri);
@@ -1699,7 +1699,7 @@ async function loadTrack(id: string) {
   } catch (e) {
     if (token !== loadToken) return;
     console.warn('[fx] không dựng được bài', id, e);
-    flog(`không dựng được bài ${id}: ${String(e)}`);
+    flog(`Could not prepare track ${id}: ${String(e)}`);
     if (failedId !== id) showToast('fx.trackFail');
     failedId = id;
     endHold();
@@ -1824,7 +1824,7 @@ function reopen() {
   // A source that never played a single frame twice in a row will not start on a third try either: give up sooner
   deadOpens = source && prog.src === source && !prog.ok ? deadOpens + 1 : 0;
   if ((reopenLog.length > 4 || deadOpens >= 2) && curId) {
-    flog(deadOpens >= 2 ? 'nguồn hiệu ứng không chạy được (2 lần liền đứng im ở đầu) → tạm nghe tiếng thường cho bài này' : 'mở lại nguồn quá nhiều lần → tạm nghe tiếng thường cho bài này');
+    flog(deadOpens >= 2 ? 'Effects source stalled twice at the start → using normal audio for this track' : 'Effects source restarted too many times → using normal audio for this track');
     flushLog();
     failedId = curId;
     loadToken++;
@@ -1871,13 +1871,13 @@ function sync(force = false) {
   // Bộ âm thanh không chạy (bị hệ thống dừng khi chạy nền, có cuộc gọi...): thử bật lại; quá 1,5 giây vẫn không chạy
   // thì trả tiếng về trình phát chính cho khỏi im lặng, chạy lại được thì tự chuyển về hiệu ứng
   if (c.state !== 'running') {
-    c.resume().catch((e) => flog(`resume lỗi: ${String(e)}`));
+    c.resume().catch((e) => flog(`Resume error: ${String(e)}`));
     if (!deadSince) {
       deadSince = Date.now();
-      flog(`ctx không chạy: ${c.state}`);
+      flog(`Audio context not running: ${c.state}`);
     }
     if (Date.now() - deadSince > 1500 && wantMix !== 0) {
-      flog('→ trả tiếng về trình phát chính (ctx không chạy)');
+      flog('→ Returning audio to the main player (audio context not running)');
       wantMix = 0;
       setMix(0, 0.2);
     }
@@ -1888,7 +1888,7 @@ function sync(force = false) {
   // Vừa đổi tốc độ: nguồn đang mở với tốc độ cũ → mở lại với tốc độ mới
   if (gliding) return; // đang trượt tốc độ: đừng tua (thời gian hai bên đang đổi cùng nhịp)
   if (Math.abs(src.rate - liveRate) > 0.001) {
-    flog(`nguồn đang ở ${src.rate}x, cần ${liveRate}x → crossfade`);
+    flog(`Effects source is at ${src.rate}x, expected ${liveRate}x → crossfade`);
     src.rate = liveRate; // tránh gọi lại liên tục trong lúc chờ
     crossfadeSource();
     return;
@@ -1906,7 +1906,7 @@ function sync(force = false) {
     return;
   }
   if (src.ended() && want < src.pos() - 1) {
-    flog(`nguồn đã hết file (pos=${src.pos().toFixed(1)}) mà nhạc ở ${want.toFixed(1)}s → mở lại nguồn`);
+    flog(`Effects source reached the end (pos=${src.pos().toFixed(1)}) while playback is at ${want.toFixed(1)}s → reopening source`);
     hold(curId); // the song starts over, or the player is already on the next one
     reopen();
     return;
@@ -1924,14 +1924,14 @@ function sync(force = false) {
   if (src.playing && lag > 0.6 && now - lastLagLog > 3000) {
     lastLagLog = now;
     // lệch vài chục giây ngay lúc mở bài = trình phát chính vừa nhảy tới chỗ nghe dở (không phải máy bận)
-    flog(lag > 5 ? `nhạc vừa nhảy tới ${want.toFixed(1)}s (nghe tiếp chỗ cũ / tua) → nguồn hiệu ứng theo` : `nguồn chạy chậm hơn nhạc ${lag.toFixed(2)}s (máy bận / thiếu dữ liệu)`);
+    flog(lag > 5 ? `Playback jumped to ${want.toFixed(1)}s (resume / seek) → syncing effects source` : `Effects source is ${lag.toFixed(2)}s behind playback (device busy / buffering)`);
   }
   // The source was told to play but has not moved yet: seeking it again every tick does not help and blocks the JS
   // thread (iOS logs 27/11: stuck at 0.0 s, re-seeked every ~0.9 s for 13 s). Wait for the stuck check below instead
   const neverMoved = prog.src === src && !prog.ok;
   const reseekTooSoon = src.playing && neverMoved && now - lastSeekAt < 2500;
   if (!src.playing || force || ((hard || driftCount >= 2) && !settling && !reseekTooSoon)) {
-    if (src.playing) flog(`tua lại: lệch ${drift.toFixed(2)}s`);
+    if (src.playing) flog(`Resyncing: drift ${drift.toFixed(2)}s`);
     driftCount = 0;
     lastSeekAt = now;
     src.play(want);
@@ -1948,7 +1948,7 @@ function sync(force = false) {
   }
   if (Math.abs(p - stuck.p) > 0.05) stuck = { p, at: now };
   else if (now - stuck.at > 2500) {
-    flog(`nguồn đứng im ở ${p.toFixed(1)}s → mở lại nguồn`);
+    flog(`Effects source stalled at ${p.toFixed(1)}s → reopening source`);
     stuck = { p, at: now };
     reopen();
     return;
@@ -1977,7 +1977,7 @@ function sync(force = false) {
     return;
   }
   if (wantMix !== 1) {
-    flog('→ chuyển sang bộ hiệu ứng');
+    flog('→ Switching to audio effects');
     wantMix = 1;
     if (swellNext) {
       // Vừa bật chế độ: nhỏ xuống, chuyển sang bộ hiệu ứng, to dần lên

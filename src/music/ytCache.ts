@@ -12,7 +12,7 @@ interface ICache {
 // Startup diagnostics (log 23/11: iPhone 8 Plus froze 11 s and JS memory hit 264 MB while preparing playback)
 function cacheLog(msg: string) {
   try {
-    (require('../data/applog') as typeof import('../data/applog')).log('music', `bộ nhớ đệm player: ${msg}`);
+    (require('../data/applog') as typeof import('../data/applog')).log('music', `Player cache: ${msg}`);
   } catch {}
 }
 
@@ -50,11 +50,11 @@ export class FileCache implements ICache {
       let f = this.file(key);
       if (!f.exists && (await this.fetchRemote(key))) f = this.file(key);
       if (!f.exists) {
-        cacheLog(`không có sẵn "${key}" → phải tải và phân tích lại`);
+    cacheLog(`No cached "${key}" → download and parse again`);
         return undefined;
       }
       const bytes = await f.bytes();
-      cacheLog(`dùng lại "${key}" (${Math.round(bytes.byteLength / 1024)}KB)`);
+  cacheLog(`Reusing "${key}" (${Math.round(bytes.byteLength / 1024)}KB)`);
       return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     } catch {
       return undefined;
@@ -66,7 +66,7 @@ export class FileCache implements ICache {
       const f = this.file(key);
       if (!f.exists) f.create();
       await f.write(new Uint8Array(value));
-      cacheLog(`đã lưu "${key}" (${Math.round(value.byteLength / 1024)}KB)`);
+    cacheLog(`Saved "${key}" (${Math.round(value.byteLength / 1024)}KB)`);
     } catch (e) {
       console.warn('[ytcache] set', e);
     }

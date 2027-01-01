@@ -176,17 +176,17 @@ export async function download(t: Track): Promise<boolean> {
         break;
       } catch (e) {
         if (attempt >= 1 || !(e as { status?: number })?.status) throw e;
-        log('music', `tải bài: bản chỉ âm thanh bị chặn (${(e as Error).message}), tải bản trình phát — ${t.title}`);
+        log('music', `Download: audio-only format was blocked (${(e as Error).message}), downloading player format — ${t.title}`);
       }
     }
     known().set(t.id, name);
     setDownload(t, name);
     saveCover(t).catch(() => {}); // the cover too, for the players when offline
-    log('music', `đã tải xong: ${t.title} (${kind}, ${(bytes / 1e6).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(1)} giây)`);
+    log('music', `Download complete: ${t.title} (${kind}, ${(bytes / 1e6).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(1)} seconds)`);
     return true;
   } catch (e) {
     console.warn('[download]', t.title, e);
-    log('error', `tải bài lỗi: ${t.title} — ${e instanceof Error ? e.message : String(e)}`);
+    log('error', `Download error: ${t.title} — ${e instanceof Error ? e.message : String(e)}`);
     return false;
   } finally {
     busy.delete(t.id);
@@ -276,7 +276,7 @@ export async function downloadAll(key: string, tracks: Track[], label: string) {
   const b: Batch = { done: 0, failed: 0, total: todo.length, cancelled: false };
   batches.set(key, b);
   emit();
-  log('music', `tải cả "${label}": bắt đầu ${todo.length} bài`);
+  log('music', `Downloading "${label}": starting ${todo.length} tracks`);
   const t0 = Date.now();
   let next = 0;
   const worker = async () => {
@@ -292,8 +292,8 @@ export async function downloadAll(key: string, tracks: Track[], label: string) {
   emit();
   log(
     'music',
-    `tải cả "${label}": ${b.cancelled ? 'đã dừng giữa chừng' : 'xong'} — tải được ${b.done}/${b.total} bài` +
-      `${b.failed ? `, ${b.failed} bài lỗi` : ''} (${Math.round((Date.now() - t0) / 1000)} giây)`
+    `Downloading "${label}": ${b.cancelled ? 'cancelled' : 'complete'} — downloaded ${b.done}/${b.total} tracks` +
+      `${b.failed ? `, ${b.failed} failed` : ''} (${Math.round((Date.now() - t0) / 1000)} seconds)`
   );
 }
 // Dừng lượt tải: bài đang tải dở vẫn tải nốt, các bài sau thì thôi
@@ -310,5 +310,5 @@ export function removeAll(tracks: Track[]) {
     removeDownload(t);
     n++;
   }
-  if (n) log('music', `xoá bản tải: ${n} bài`);
+  if (n) log('music', `Deleted downloads: ${n} tracks`);
 }

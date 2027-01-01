@@ -28,7 +28,7 @@ export function AppGateLock() {
   // Music stops while locked, and stays stopped if something (headphones, lock screen) starts it again
   useEffect(() => {
     if (!gate.locked || !isPlaying) return;
-    log('ui', 'khoá app: dừng nhạc');
+    log('ui', 'App lock: paused music');
     pause();
   }, [gate.locked, isPlaying, pause]);
 
@@ -53,7 +53,7 @@ export function AppGateLock() {
             radius={24}
             shadow="self"
             onPress={() => {
-              log('ui', 'khoá app: bấm nút tải bản mới');
+              log('ui', 'App lock: update button pressed');
               void Linking.openURL(url).catch(() => {});
             }}
             style={[styles.button, { backgroundColor: c.accent }]}

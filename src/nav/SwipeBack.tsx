@@ -24,7 +24,7 @@ export const SLIDE = { ...SPRING_SETTLE, overshootClamping: true }; // and the s
 function swipeLog(msg: string) {
   log('swipe', msg);
   // thả tay: đo nốt đoạn trang trượt ra / trượt về rồi ghi vào mục Chuyển động
-  if (msg.startsWith('thả tay')) setTimeout(() => endMotion(msg.includes('quay lại') ? 'đã quay lại' : 'ở lại trang'), 320);
+  if (msg.startsWith('released')) setTimeout(() => endMotion(msg.includes('go back') ? 'returned' : 'stayed on page'), 320);
 }
 
 
@@ -135,7 +135,7 @@ export function SwipeBack({ onBack, fade, children }: { onBack: () => void; fade
   // Vuốt từ cạnh trái
   const onActivate = () => {
     'worklet';
-    scheduleOnRN(swipeLog, 'bắt đầu vuốt từ cạnh trái');
+    scheduleOnRN(swipeLog, 'started swipe from left edge');
     scheduleOnRN(setSliding, 'page', true);
     scheduleOnRN(beginMotion, 'vuốt quay lại', '');
   };
@@ -150,11 +150,11 @@ export function SwipeBack({ onBack, fade, children }: { onBack: () => void; fade
     'worklet';
     if (leaving.value) return;
     if (e.translationX > w.value / 3 || e.velocityX > 700) {
-      scheduleOnRN(swipeLog, `thả tay → quay lại (kéo ${Math.round(e.translationX)}px, tốc độ ${Math.round(e.velocityX)})`);
+      scheduleOnRN(swipeLog, `released → go back (drag ${Math.round(e.translationX)}px, velocity ${Math.round(e.velocityX)})`);
       leaveWorklet(Math.max(1, e.velocityX));
       return;
     }
-    scheduleOnRN(swipeLog, `thả tay → ở lại trang (kéo ${Math.round(e.translationX)}px)`);
+    scheduleOnRN(swipeLog, `released → stay on page (drag ${Math.round(e.translationX)}px)`);
     const back0 = { duration: 400, dampingRatio: 1, velocity: e.velocityX, overshootClamping: true };
     if (fade) fade.value = withSpring(0, { ...back0, velocity: -e.velocityX / Math.max(1, w.value) });
     x.value = withSpring(0, back0, (done) => {

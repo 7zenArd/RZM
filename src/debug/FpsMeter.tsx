@@ -77,10 +77,10 @@ function Meter() {
         <Text style={[styles.t, { color: '#FFFFFF' }]}>{bench.note}</Text>
         {bench.rows.map((r) => (
           <Text key={r.name} style={[styles.s, { color: r.pct < 1 ? '#3ddc84' : r.pct < 5 ? '#ffd84a' : '#ff5c5c', fontSize: 12 }]}>
-            {r.name}: rớt {r.lost} ({r.pct}%)
+            {r.name}: dropped {r.lost} ({r.pct}%)
           </Text>
         ))}
-        {bench.phase === 'done' && <Text style={[styles.s, { color: '#AAAAAA', marginTop: 4 }]}>Chụp màn hình rồi chạm để đóng</Text>}
+        {bench.phase === 'done' && <Text style={[styles.s, { color: '#AAAAAA', marginTop: 4 }]}>Take a screenshot, then tap to close</Text>}
       </Pressable>
     );
   }
@@ -89,7 +89,7 @@ function Meter() {
       <Text style={[styles.t, { color: col(ui) }]}>UI {ui}</Text>
       <Text style={[styles.t, { color: col(js) }]}>JS {js}</Text>
       <Text style={[styles.s, { color: col(low) }]}>min {low}</Text>
-      <Text style={[styles.s, { color: '#FFFFFF' }]}>rớt {lost}</Text>
+      <Text style={[styles.s, { color: '#FFFFFF' }]}>dropped {lost}</Text>
     </View>
   );
 }

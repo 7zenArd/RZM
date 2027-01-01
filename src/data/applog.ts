@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import { cacheDel, cacheGet, cacheSet } from './db';
+import { backgroundMusicEvents, formatLogMessage, isBackgroundSummary, isSessionStart } from './logText';
 
 // Nhật ký của app (Cài đặt → Nhật ký): ghi mọi thứ để dò lỗi khi đang dùng
 //  - music: trình phát chính (trạng thái, đứng im, hết bài, tải lại link)
@@ -188,7 +189,7 @@ export function crumb(s: string) {
 function crumbsWithin(ms: number) {
   const now = performance.now();
   const list = crumbs.filter((c) => now - c.t <= ms + 300).slice(-8);
-  return list.length ? ` · việc vừa chạy: ${list.map((c) => `${c.s} (${Math.round(now - c.t)}ms trước)`).join(', ')}` : ' · không có dấu vết việc nào';
+  return list.length ? ` · recent activity: ${list.map((c) => `${c.s} (${Math.round(now - c.t)}ms ago)`).join(', ')}` : ' · no recent activity recorded';
 }
 
 export function log(tag: LogTag, msg: string) {
@@ -249,7 +250,7 @@ export function fmtTime(t: number) {
   return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
 }
 export function logToText(arr: LogLine[]) {
-  return arr.map((l) => `${fmtTime(l.t)} [${l.tag}]${l.bg ? ' (nền)' : ''} ${l.msg}`).join('\n');
+  return arr.map((l) => `${fmtTime(l.t)} [${l.tag}]${l.bg ? ' (background)' : ''} ${formatLogMessage(l.msg)}`).join('\n');
 }
 
 let lastStateChange = 0; // when the app last went to / came back from the background
@@ -279,20 +280,20 @@ export function installAppLog() {
   try {
     const prev = load();
     let start = 0;
-    for (let i = prev.length - 1; i >= 0; i--) if (prev[i].msg.startsWith('— mở app')) { start = i; break; }
+    for (let i = prev.length - 1; i >= 0; i--) if (isSessionStart(prev[i].msg)) { start = i; break; }
     previousSession = prev.slice(start);
   } catch {}
-  log('ui', `— mở app ${ver0} (${Platform.OS} ${Platform.Version}) —${lastAlive ? ` lần trước còn chạy tới ${fmtTime(lastAlive)}` : ''}`);
+  log('ui', `— App opened ${ver0} (${Platform.OS} ${Platform.Version}) —${lastAlive ? ` previous session was active until ${fmtTime(lastAlive)}` : ''}`);
   // Previous session ended while the app was in the background with music playing (the 20 s background lines count
   // player status events only while it plays): say so once, with the gap between its last log line and the last "alive" mark
   try {
     const stateLines = previousSession.filter((l) => l.msg.startsWith('app → '));
     const lastState = stateLines[stateLines.length - 1];
     const lastLine = previousSession[previousSession.length - 1];
-    const lastBg = [...previousSession].reverse().find((l) => l.msg.startsWith('nền 20s'));
-    const played = lastBg ? Number(/trạng thái nhạc (\d+)/.exec(lastBg.msg)?.[1] ?? 0) > 0 : false;
+    const lastBg = [...previousSession].reverse().find((l) => isBackgroundSummary(l.msg));
+    const played = lastBg ? backgroundMusicEvents(lastBg.msg) > 0 : false;
     if (lastState && lastState.msg !== 'app → active' && lastBg && lastBg.t >= lastState.t && played && lastLine && lastAlive) {
-      log('ui', `phiên trước kết thúc khi đang phát nhạc ở nền (${Math.max(0, Math.round((lastAlive - lastLine.t) / 60000))} phút sau lần ghi cuối)`);
+      log('ui', `Previous session ended while playing in the background (${Math.max(0, Math.round((lastAlive - lastLine.t) / 60000))} minutes after the last log entry)`);
     }
   } catch {}
 
@@ -312,7 +313,7 @@ export function installAppLog() {
   });
   // iOS báo sắp hết bộ nhớ: nếu ngay sau dòng này app bị tắt / mở lại từ đầu → bị tắt vì tốn RAM, không phải lỗi code
   AppState.addEventListener('memoryWarning', () => {
-    log('error', 'cảnh báo: iOS báo app sắp hết bộ nhớ (RAM)');
+    log('error', 'Warning: iOS reported low memory');
   });
 
   // Lỗi JS chưa bắt (kể cả lỗi làm app tắt): ghi + lưu ngay rồi để RN xử lý như cũ
@@ -321,7 +322,7 @@ export function installAppLog() {
     const prev = EU.getGlobalHandler();
     EU.setGlobalHandler((e: any, fatal?: boolean) => {
       try {
-        log('error', `${fatal ? 'LỖI NẶNG (app tắt)' : 'lỗi'}: ${e?.message ?? e}\n${String(e?.stack ?? '').split('\n').slice(0, 6).join('\n')}`);
+        log('error', `${fatal ? 'FATAL ERROR (app closed)' : 'Error'}: ${e?.message ?? e}\n${String(e?.stack ?? '').split('\n').slice(0, 6).join('\n')}`);
         flushLog();
       } catch {}
       prev?.(e, fatal);
@@ -340,10 +341,10 @@ export function installAppLog() {
         // Known harmless warnings: kept in the log, but not in red, so users do not read them as errors (30/11).
         // WebCrypto: Supabase sign-in falls back to the "plain" code check on React Native; signing in still works
         if (k === 'warn' && HARMLESS_WARNINGS.some((w) => msg.includes(w))) {
-          log('ui', `cảnh báo (vô hại): ${msg.slice(0, 200)}`);
+          log('ui', `Warning (harmless): ${msg.slice(0, 200)}`);
           return orig(...a);
         }
-        log('error', `${k === 'warn' ? 'cảnh báo' : 'console.error'}: ${msg.slice(0, 500)}`);
+        log('error', `${k === 'warn' ? 'Warning' : 'console.error'}: ${msg.slice(0, 500)}`);
       } catch {}
       orig(...a);
     };
@@ -366,7 +367,7 @@ export function installAppLog() {
     rafAt = Date.now();
     if (last) {
       const gap = now - last;
-      if (gap > 150 && !justResumed()) log('jank', `luồng JS khựng ${Math.round(gap)}ms${ctx ? ` · ${ctx}` : ''}${gap > 400 ? crumbsWithin(gap) : ''}`);
+      if (gap > 150 && !justResumed()) log('jank', `JS thread stalled for ${Math.round(gap)}ms${ctx ? ` · ${ctx}` : ''}${gap > 400 ? crumbsWithin(gap) : ''}`);
     }
     last = now;
     requestAnimationFrame(loop);
@@ -403,9 +404,9 @@ export function installAppLog() {
       try {
         const st = (globalThis as any).HermesInternal?.getInstrumentedStats?.();
         const b = st?.js_heapSize ?? st?.js_allocatedBytes;
-        if (typeof b === 'number') mem = `, bộ nhớ JS ${Math.round(b / 1048576)}MB`;
+        if (typeof b === 'number') mem = `, JS memory ${Math.round(b / 1048576)}MB`;
       } catch {}
-      log('ui', `nền 20s: trễ hẹn giờ ${lateSum}ms, trạng thái nhạc ${bgStats.status}, đồng bộ fx ${bgStats.sync}, khung JS ${bgStats.raf}, ghi log ${bgStats.logs}, vẽ lại player ${bgStats.renders}${mem}`);
+      log('ui', `Background 20s: timer delay ${lateSum}ms, music status ${bgStats.status}, effects sync ${bgStats.sync}, JS frames ${bgStats.raf}, logs ${bgStats.logs}, player renders ${bgStats.renders}${mem}`);
     }
     ticks = 0;
     lateSum = 0;
@@ -433,7 +434,7 @@ let ctx = '';
 export function setLogContext(c: string) {
   if (c === ctx) return;
   ctx = c;
-  log('ui', `đang ở: ${c}`);
+  log('ui', `Current screen: ${c}`);
 }
 export const getLogContext = () => ctx;
 
@@ -453,5 +454,5 @@ export function checkFrameLoop(src: string) {
   }
   if (stuckLogged && rafAt <= stuckLogged) return;
   stuckLogged = Date.now();
-  log('jank', `khung hình JS ngừng ${gap}ms (setTimeout / requestAnimationFrame không chạy) trong khi ${src} vẫn chạy${getLogContext() ? ` · ${getLogContext()}` : ''}${crumbsWithin(gap)}`);
+  log('jank', `JS frames stopped for ${gap}ms (setTimeout / requestAnimationFrame not running) while ${src} continued${getLogContext() ? ` · ${getLogContext()}` : ''}${crumbsWithin(gap)}`);
 }
