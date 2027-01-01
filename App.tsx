@@ -28,7 +28,7 @@ import { SettingsScreen } from './src/screens/SettingsScreen';
 import { NowPlayingScreen } from './src/screens/NowPlayingScreen';
 import { ActionSheetProvider } from './src/components/ActionSheet';
 import { Freeze } from './src/components/Freeze';
-import { setPlayerStage, useAmbientOff, usePlayerUp } from './src/components/playerStage';
+import { schedulePlayerStageRecovery, setPlayerStage, useAmbientOff, usePlayerUp } from './src/components/playerStage';
 import { GenreScreen } from './src/screens/GenreScreen';
 import { SectionScreen } from './src/screens/SectionScreen';
 import { AudioModeHost } from './src/components/AudioModeSheet';
@@ -562,6 +562,8 @@ const PlayerTransitionMemo = React.memo(PlayerTransition);
 function Root() {
   const { theme, landscape } = useTheme();
   const [tab, setTab] = useState<TabId>('home');
+  const activeTabRef = useRef(tab);
+  useLayoutEffect(() => { activeTabRef.current = tab; }, [tab]);
   const perf = usePerfFlags(); // Lab-only fps hunt switches (src/debug/perfFlags.ts)
   useEffect(() => emitTabShown(tab), [tab]);
   const [lastTab, setLastTab] = useState<TabId>('home');
@@ -571,11 +573,16 @@ function Root() {
       setPlayerStage({ up: true });
       return;
     }
-    // The background effect starts again once the player has finished closing (onClosed below), not at the start of
-    // the close: running the Skia particles while the GPU animates the closing player dropped frames on Android
-    // (user feedback 30/11). Fallback in case the close animation never reports back.
-    const id = setTimeout(() => setPlayerStage({ ambientOff: false }), 1500);
-    return () => clearTimeout(id);
+    // A close animation can be interrupted while the app is backgrounded. Recover both the ambient state and
+    // the dock's touch state if its normal onClosed callback never arrives; never reset an open player.
+    let id: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRecovery = () => {
+      if (id) clearTimeout(id);
+      id = schedulePlayerStageRecovery(() => activeTabRef.current === 'player');
+    };
+    scheduleRecovery();
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') scheduleRecovery(); });
+    return () => { if (id) clearTimeout(id); sub.remove(); };
   }, [tab]);
   const navActions = useNav();
   const stack = useNavStack();

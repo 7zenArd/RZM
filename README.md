@@ -10,13 +10,11 @@ RZM is a music player for Android, customized by Nataa. Explore music, build you
 - **Personalization** — adjust the theme, colors, and dock style.
 - **Privacy controls** — choose whether your profile shows what you are listening to.
 
-## Try the Android preview
+## Download for Android
 
-Download the APK from [Releases](https://github.com/7zenArd/RZM/releases). The current preview is **1.0.0** and supports Android devices with an **arm64-v8a** processor.
+Download the latest APK from [Releases](https://github.com/7zenArd/RZM/releases). RZM 1.1.6 supports Android 7.0 or later on **arm64-v8a** devices.
 
-This is a test build signed with an Android debug key, not a production release. Updating an installed copy requires the same application ID and signing key. Removing an existing installation also removes its local data.
-
-Account features, some online data, and the update service currently rely on existing third-party infrastructure. Automatic diagnostic reporting has been removed. An earlier Android preview was installed and opened on two devices; not every feature or device configuration has been tested.
+The APK is signed with RZM's release key and can update a compatible installation signed with the same key. Online features depend on network and service availability. Not every device configuration has been tested.
 
 ## Development
 
@@ -27,8 +25,8 @@ npm ci
 npx expo run:android
 ```
 
-Expo generates the native project directories. App configuration lives in `app.json`, with native customizations in `plugins/`. The iOS build has not been verified for this preview.
+Expo generates the native project directories. App configuration lives in `app.json`, with native customizations in `plugins/`. The iOS build has not been verified.
 
 ## Project status
 
-RZM is under development. The current APK is intended for testing; the app's own services, production signing, and broader device compatibility still need work.
+RZM is actively developed. Android compatibility and online features may vary across devices and network conditions.

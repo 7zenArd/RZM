@@ -10,7 +10,7 @@
 //     back to its page; the next press turns it off.
 // Motion runs on the UI thread and only while its page is up; closing the sheet unmounts everything.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
@@ -230,7 +230,10 @@ export function DeckSheet({ onClosed }: { onClosed: () => void }) {
             <View style={[styles.head, wide && { height: 38 }]}>
               <View style={{ flexShrink: 1 }}>
                 <Text accessibilityRole="header" style={{ color: look.ink, fontSize: 20, fontWeight: look.bold }}>{t('fx.title')}</Text>
-                {preparing && <Text accessibilityLiveRegion="polite" numberOfLines={1} style={{ color: look.ink, opacity: 0.75, fontSize: 11 }}>{t('fx.preparing')}</Text>}
+                {preparing && <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <ActivityIndicator size="small" color={look.ink} />
+                  <Text numberOfLines={1} style={{ color: look.ink, opacity: 0.8, fontSize: 11 }}>{t('fx.preparing')}</Text>
+                </View>}
               </View>
               <OutputChip look={look} />
             </View>

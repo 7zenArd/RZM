@@ -49,15 +49,22 @@ const MODE_KEY = 'zyx:fxMode';
 let mode: FxMode = 'off';
 const modeListeners = new Set<() => void>();
 let fxPreparing = false;
+let roomPreparing = false;
+let fxUpdating = false;
 function setFxPreparing(value: boolean) {
   if (fxPreparing === value) return;
   fxPreparing = value;
   modeListeners.forEach((listener) => listener());
 }
+function setRoomPreparing(value: boolean) {
+  if (roomPreparing === value) return;
+  roomPreparing = value;
+  modeListeners.forEach((listener) => listener());
+}
 export function useFxPreparing(): boolean {
   return useSyncExternalStore(
     (listener) => { modeListeners.add(listener); return () => { modeListeners.delete(listener); }; },
-    () => fxPreparing,
+    () => fxPreparing || roomPreparing || fxUpdating,
     () => false,
   );
 }
@@ -140,6 +147,7 @@ export function setFxSpeed(to: number) {
   }
   if (s === uiSpeed) return;
   uiSpeed = s;
+  watchEffectUpdate();
   AsyncStorage.setItem(SPEED_KEY, String(s)).catch(() => {});
   modeListeners.forEach((l) => l());
   scheduleCommit();
@@ -316,6 +324,7 @@ export function setFxMode(m: FxMode) {
   }
   if (m === uiMode) return;
   uiMode = m;
+  watchEffectUpdate();
   AsyncStorage.setItem(MODE_KEY, m).catch(() => {});
   modeListeners.forEach((l) => l());
   scheduleCommit();
@@ -405,6 +414,7 @@ export function setHallLevel(key: HallKey, v: number) {
   const x = Math.max(0, Math.min(1, Math.round(v * 20) / 20));
   if (hall[key] === x) return;
   hall = { ...hall, [key]: x };
+  watchEffectUpdate();
   hallListeners.forEach((l) => l());
   hallApply?.();
   if (hallSave) clearTimeout(hallSave);
@@ -420,7 +430,7 @@ export function setHallLevel(key: HallKey, v: number) {
 export interface RoomState { on: boolean; size: number }
 const ROOM_KEY = 'zyx:reverb';
 let room: RoomState = { on: false, size: 0.62 };
-let roomApply: ((now: boolean) => void) | null = null; // set by the reverb stage that is playing
+let roomApply: ((now: boolean) => Promise<void> | void) | null = null; // set by the reverb stage that is playing
 const roomListeners = new Set<() => void>();
 let roomSave: ReturnType<typeof setTimeout> | null = null;
 export const roomSeconds = (size: number) => 0.5 * Math.pow(9, size);
@@ -466,18 +476,26 @@ export function setReverbOn(on: boolean) {
   }
   if (on === room.on) return;
   roomChanged({ ...room, on });
+  watchEffectUpdate();
   scheduleCommit();
 }
 let roomTimer: ReturnType<typeof setTimeout> | null = null;
+let roomRevision = 0;
 export function setRoomSize(v: number) {
   const size = Math.max(0, Math.min(1, Math.round(v * 100) / 100));
   if (size === room.size) return;
   roomChanged({ ...room, size });
+  const revision = ++roomRevision;
+  setRoomPreparing(!!roomApply);
   roomApply?.(false);
   if (roomTimer) clearTimeout(roomTimer);
   roomTimer = setTimeout(() => {
     roomTimer = null;
-    roomApply?.(true); // the finger rests: now the tail takes its new length
+    const pending = roomApply?.(true); // the finger rests: now the tail takes its new length
+    Promise.resolve(pending).catch(() => {}).finally(() => {
+      // The new tail fades in over 200 ms; an older request must not clear a newer one.
+      setTimeout(() => { if (revision === roomRevision) setRoomPreparing(false); }, 200);
+    });
     flog(`reverb: room ${Math.round(room.size * 100)} (${roomSeconds(room.size).toFixed(1)} s) · src/player/fxEngine.ts (setRoomSize)`);
   }, 350);
 }
@@ -528,6 +546,7 @@ export function setDepth(v: number) {
   const x = Math.max(0, Math.min(1, Math.round(v * 100) / 100));
   if (x === depth) return;
   depth = x;
+  watchEffectUpdate();
   hallListeners.forEach((l) => l());
   waterApply?.();
   if (waterSave) clearTimeout(waterSave);
@@ -643,6 +662,7 @@ function applyEq() {
 let eqTimer: ReturnType<typeof setTimeout> | null = null;
 function eqChanged(next: EqState) {
   eq = next;
+  watchEffectUpdate();
   applyEq();
   modeListeners.forEach((l) => l());
   if (eqTimer) clearTimeout(eqTimer);
@@ -910,7 +930,7 @@ function makeImpulse(c: Ctx, seconds: number, early: number, damp: number): Buf 
 // hundred ms. The last few sizes are kept. It ends at −45 dB, where it can no longer be heard under the song
 const roomBufs = new Map<number, Buf>();
 let roomBufCtx: Ctx | null = null;
-async function roomImpulse(c: Ctx, sec: number): Promise<Buf | null> {
+async function roomImpulse(c: Ctx, sec: number, valid: () => boolean): Promise<Buf | null> {
   if (roomBufCtx !== c) {
     roomBufs.clear();
     roomBufCtx = c;
@@ -926,6 +946,7 @@ async function roomImpulse(c: Ctx, sec: number): Promise<Buf | null> {
       const data = new Float32Array(len);
       let lp = 0;
       for (let from = 0; from < len; from += SLICE) {
+        if (!valid() || roomBufCtx !== c) return null;
         const to = Math.min(len, from + SLICE);
         for (let i = from; i < to; i++) {
           const t = i / sr / sec;
@@ -940,6 +961,7 @@ async function roomImpulse(c: Ctx, sec: number): Promise<Buf | null> {
       for (let k = 0; k < 9; k++) data[Math.floor(sr * (0.006 + Math.random() * wall))] += (Math.random() > 0.5 ? 1 : -1) * 0.35 * (1 - k / 10);
       buf.copyToChannel(data, ch);
     }
+    if (!valid() || roomBufCtx !== c) return null;
     roomBufs.set(sec, buf);
     if (roomBufs.size > 4) roomBufs.delete(roomBufs.keys().next().value as number);
     return buf;
@@ -1000,12 +1022,15 @@ function buildChain(c: Ctx, m: FxMode, reverb: boolean, startGain = 1) {
     for (const [p, v] of levels()) p.value = v;
     let cur: { verb: ReturnType<Ctx['createConvolver']>; gain: Node; sec: number } | null = null;
     let gone = false;
+    let tailRevision = 0;
     // The tail's length is in the convolver's buffer, so a new length is a new convolver, faded in over the old one
     const tail = async () => {
       const sec = Math.round(roomSeconds(room.size) * 10) / 10;
       if (cur?.sec === sec) return;
-      const buf = await roomImpulse(c, sec);
-      if (!buf || gone || sec !== Math.round(roomSeconds(room.size) * 10) / 10 || cur?.sec === sec) return;
+      const revision = ++tailRevision;
+      const valid = () => !gone && revision === tailRevision && sec === Math.round(roomSeconds(room.size) * 10) / 10;
+      const buf = await roomImpulse(c, sec, valid);
+      if (!buf || !valid() || cur?.sec === sec) return;
       const verb = keep(c.createConvolver());
       verb.buffer = buf;
       const gain = keep(c.createGain());
@@ -1022,13 +1047,18 @@ function buildChain(c: Ctx, m: FxMode, reverb: boolean, startGain = 1) {
       old.gain.gain.setValueAtTime(old.gain.gain.value, t);
       old.gain.gain.linearRampToValueAtTime(0, t + 0.2);
       setTimeout(() => {
-        try {
-          old.verb.disconnect();
-          old.gain.disconnect();
-        } catch {}
+        // Disconnect both directions: keeping the old convolver fed leaves it processing indefinitely.
+        try { pre.disconnect(old.verb); } catch {}
+        try { old.verb.disconnect(); } catch {}
+        try { old.gain.disconnect(); } catch {}
+        for (const node of [old.verb, old.gain]) {
+          const index = nodes.indexOf(node);
+          if (index >= 0) nodes.splice(index, 1);
+        }
       }, 700);
     };
     const apply = (rest: boolean) => {
+      if (!rest) tailRevision++; // abandon buffer generation for a superseded choice
       const t = c.currentTime;
       for (const [p, v] of levels()) {
         try {
@@ -1038,12 +1068,13 @@ function buildChain(c: Ctx, m: FxMode, reverb: boolean, startGain = 1) {
           p.value = v;
         }
       }
-      if (rest) tail();
+      if (rest) return tail();
     };
     roomApply = apply;
     sources.push({
       stop: () => {
         gone = true;
+        tailRevision++;
         if (roomApply === apply) roomApply = null;
       },
     });
@@ -1683,6 +1714,41 @@ async function loadTrack(id: string) {
 
 let morphUntil = 0; // a morph between two chains runs until then
 let morphTimer: ReturnType<typeof setTimeout> | null = null;
+
+// Keep the status visible while a requested graph change is queued or crossfading, and while the
+// replacement source is actually starting. The last selection wins when controls are tapped rapidly.
+let updateCheck: ReturnType<typeof setTimeout> | null = null;
+function watchEffectUpdate() {
+  if (updateCheck) clearTimeout(updateCheck);
+  if (!fxUpdating) {
+    fxUpdating = true;
+    modeListeners.forEach((listener) => listener());
+  }
+  const started = Date.now();
+  const check = () => {
+    const queued = !!settleTimer || !!eqTimer || !!morphTimer || gliding || uiMode !== mode || uiSpeed !== speed || room.on !== reverb;
+    const fading = !!mixTimer || Date.now() < morphUntil;
+    if (!queued && Date.now() - started >= 300 && curId && last.playing && engineOn() && !ctx) {
+      updateCheck = null;
+      fxUpdating = false;
+      modeListeners.forEach((listener) => listener());
+      showToast('fx.trackFail');
+      return;
+    }
+    const waitingForSource = !!curId && last.playing && engineOn() && failedId !== curId &&
+      (!!loadingId || !source || source.id !== curId || !prog.ok || wantMix !== 1 || !chain || chain.key !== chainKey());
+    if (Date.now() - started < 300 || queued || fading || waitingForSource) {
+      updateCheck = setTimeout(check, 100);
+      return;
+    }
+    updateCheck = null;
+    if (fxUpdating) {
+      fxUpdating = false;
+      modeListeners.forEach((listener) => listener());
+    }
+  };
+  updateCheck = setTimeout(check, 100);
+}
 
 // Đặt lại toàn bộ theo chế độ hiện tại
 // instant: đổi ngay (không morph)
