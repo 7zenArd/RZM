@@ -3,9 +3,10 @@
 // and the two top corners, with soft bumps along the top and a few drips along the bottom. The snow is its own layer,
 // three copies of one path (soft shadow, blue rim, white body), laid on top of whatever it covers.
 import React, { memo, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { AppState, Platform, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { G, Path } from 'react-native-svg';
-import Animated, { useAnimatedStyle, useSharedValue, cancelAnimation, useReducedMotion } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, cancelAnimation, useReducedMotion } from 'react-native-reanimated';
+import { BlendMode, Canvas, FilterMode, MipmapMode, Picture, Skia } from '@shopify/react-native-skia';
 import { runLoop } from '../../nav/motion';
 import { useAmbientOff } from '../playerStage';
 import { skinMode } from '../../theme/skin';
@@ -116,11 +117,84 @@ const FallingFlake = memo(function FallingFlake({ i, height, width, covered }: {
   );
 });
 
+// Android: batch the same flakes into one canvas instead of animating 14 separate native SVG views.
+function BatchedSnow({ count, width, height, covered }: { count: number; width: number; height: number; covered: boolean }) {
+  const [active, setActive] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => setActive(state === 'active'));
+    return () => sub.remove();
+  }, []);
+  const sprite = useMemo(() => {
+    const surface = Skia.Surface.Make(40, 40);
+    const path = Skia.Path.MakeFromSVGString('M0 -8V8M-2.5 -5.5L0 -3.5L2.5 -5.5M-2.5 5.5L0 3.5L2.5 5.5');
+    if (!surface || !path) return null;
+    const canvas = surface.getCanvas();
+    const paint = Skia.Paint();
+    paint.setAntiAlias(true);
+    paint.setColor(Skia.Color('#FFFFFF'));
+    paint.setStyle(1);
+    paint.setStrokeWidth(1.8);
+    paint.setStrokeCap(1);
+    canvas.translate(20, 20);
+    canvas.scale(2, 2);
+    for (const angle of [0, 60, 120]) {
+      canvas.save();
+      canvas.rotate(angle, 0, 0);
+      canvas.drawPath(path, paint);
+      canvas.restore();
+    }
+    surface.flush();
+    return surface.makeImageSnapshot();
+  }, []);
+  const clock = useSharedValue(0);
+  const lastFrame = useSharedValue(0);
+  const frame = useFrameCallback((info) => {
+    'worklet';
+    if (!lastFrame.value || info.timestamp - lastFrame.value >= 33) {
+      const elapsed = lastFrame.value ? Math.min(100, info.timestamp - lastFrame.value) : 0;
+      lastFrame.value = info.timestamp;
+      clock.value += elapsed;
+    }
+  }, false);
+  useEffect(() => {
+    lastFrame.value = 0;
+    frame.setActive(active && !covered && !!sprite);
+  }, [active, covered, frame, lastFrame, sprite]);
+  const picture = useDerivedValue(() => {
+    const rec = Skia.PictureRecorder();
+    const canvas = rec.beginRecording(Skia.XYWHRect(0, 0, width, height));
+    if (sprite) {
+      const src = Skia.XYWHRect(0, 0, 40, 40);
+      const srcs = [];
+      const transforms = [];
+      const colors = [];
+      for (let i = 0; i < count; i++) {
+        const size = 10 + ((i * 7) % 12);
+        const dur = (12 + ((i * 5) % 9)) * 1000;
+        const phase = ((i * 1.9) % 14) / 14;
+        const v = (phase + clock.value / dur) % 1;
+        const x = (((i * 41) % 380) / 380) * width + ((i % 5) - 2) * 24 * v + size / 2;
+        const y = -30 + v * (height + 60) + size / 2;
+        srcs.push(src);
+        transforms.push(Skia.RSXformFromRadians(size / 40, v * 2 * Math.PI * (dur / 7000), x, y, 20, 20));
+        colors.push(Float32Array.of(1, 1, 1, 0.6));
+      }
+      canvas.drawAtlas(sprite, srcs, transforms, Skia.Paint(), BlendMode.Modulate, colors, { filter: FilterMode.Linear, mipmap: MipmapMode.None });
+    }
+    return rec.finishRecordingAsPicture();
+  });
+  if (!sprite) {
+    return <View pointerEvents="none" style={StyleSheet.absoluteFill}>{Array.from({ length: count }, (_, i) => <FallingFlake key={i} covered={covered} i={i} width={width} height={height} />)}</View>;
+  }
+  return <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}><Picture picture={picture} /></Canvas>;
+}
+
 export function FallingSnow({ count = 14 }: { count?: number }) {
   const { width, height } = useWindowDimensions();
   const reduced = useReducedMotion();
   const covered = useAmbientOff();
   if (reduced) return null;
+  if (Platform.OS === 'android') return <BatchedSnow count={count} width={width} height={height} covered={covered} />;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {Array.from({ length: count }, (_, i) => (

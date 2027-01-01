@@ -12,7 +12,7 @@
 // Opening it from the mini player, a wooden door fills the screen and swings open into the room (Door below).
 // The room is laid out on a 390 × 844 stage scaled to cover the screen. Upright only.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, StatusBar, StyleSheet, View } from 'react-native';
+import { Image, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useDerivedValue, interpolate, useFrameCallback, useReducedMotion, useSharedValue, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Blur, BlurMask, Canvas, Circle, FilterMode, Group, Image as SkImage, MipmapMode, Oval, Path, RadialGradient, Rect, Skia, Text as SkText, useFont, useImage, vec } from '@shopify/react-native-skia';
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
@@ -222,9 +222,16 @@ export function FireplaceNowPlaying({ onClose }: { onClose: () => void }) {
 
   // ---- one clock for the fire
   const time = useSharedValue(0);
+  const lastFireFrame = useSharedValue(0);
+  const fireFrameInterval = Platform.OS === 'android' ? 33 : 0;
   const frame = useFrameCallback((info) => {
     'worklet';
-    time.value = (time.value + Math.min(0.05, (info.timeSincePreviousFrame ?? 16) / 1000)) % 1000;
+    // The flames redraw a full Skia scene; update their slow animation at 30 Hz on Android while keeping the UI at the display rate.
+    if (!lastFireFrame.value || info.timestamp - lastFireFrame.value >= fireFrameInterval) {
+      const elapsed = lastFireFrame.value ? Math.min(0.1, (info.timestamp - lastFireFrame.value) / 1000) : 0;
+      lastFireFrame.value = info.timestamp;
+      time.value = (time.value + elapsed) % 1000;
+    }
   }, false);
   const running = stage.active && !stage.moving && !reduced;
   useEffect(() => {

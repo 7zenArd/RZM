@@ -6,6 +6,7 @@ import { getLogContext, log } from '../../data/applog';
 import { engineName, useGlassEngine } from './engine';
 import Animated, { measure, useAnimatedRef, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { getLensEffect, LENS_PEAK } from './Lens';
+import { useTheme } from '../../theme/ThemeProvider';
 
 // ONE canvas per tab / page that draws the refraction of every card glass in it (07/12). Before, every card had its
 // own Skia canvas (dozens of GPU surfaces on one screen) and its own redraw: the main reason Liquid glass lagged on a
@@ -77,8 +78,12 @@ export function GlassLayer({
   shift?: SharedValue<number>;
   awake?: boolean;
 }) {
+  const { theme } = useTheme();
   const fx = getLensEffect();
   const engine = useGlassEngine();
+  // Flat styles do not draw page refraction. Keep the provider stable, but avoid a full-screen canvas and per-frame
+  // measurement for every tab; any explicitly requested glass can still fall back to its standalone lens.
+  const layerActive = theme.style === 'glass' && !!fx && !engine.perCard;
   const band = engine.band;
   const KK = engine.half ? 2 : 1; // the canvas is this many times smaller than the page, and stretched back
   const ename = engineName(engine);
@@ -130,7 +135,7 @@ export function GlassLayer({
   );
 
   // one check per frame for the whole page: has the layer moved, or did a glass write a new place?
-  useFrameCallback((info) => {
+  const frame = useFrameCallback((info) => {
     'worklet';
     const m = measure(ref);
     if (!m || m.width === 0) {
@@ -187,7 +192,7 @@ export function GlassLayer({
       dirty.value = 0;
       version.value = version.value + 1;
     }
-  });
+  }, false);
 
   const picture = useDerivedValue<SkPicture>(() => {
     version.value; // the only trigger: pos is written without notifying anyone
@@ -252,19 +257,21 @@ export function GlassLayer({
   });
 
   useEffect(() => {
-    if (!awake) return;
+    frame.setActive(awake && layerActive);
+    if (!awake || !layerActive) {
+      shown.value = 0;
+      return;
+    }
     wake.value = wake.value + 1;
     dirty.value = 1;
-  }, [awake]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [awake, layerActive, frame]); // eslint-disable-line react-hooks/exhaustive-deps
   const follow = useAnimatedStyle(() =>
     fade || shift ? { opacity: fade ? fade.value : 1, transform: [{ translateX: shift ? shift.value : 0 }] } : {}
   );
 
-  // engine "perCard": no layer, so every glass in the page finds none and draws itself (Lens.tsx)
-  if (!fx || engine.perCard) return <>{children}</>;
   return (
-    <Ctx.Provider value={ctx}>
-      <Animated.View ref={ref} pointerEvents="none" style={[StyleSheet.absoluteFill, follow]} collapsable={false}>
+    <Ctx.Provider value={layerActive ? ctx : null}>
+      {layerActive && <Animated.View ref={ref} pointerEvents="none" style={[StyleSheet.absoluteFill, follow]} collapsable={false}>
         {KK === 1 ? (
           <Canvas style={StyleSheet.absoluteFill}>
             <Picture picture={picture} />
@@ -277,7 +284,7 @@ export function GlassLayer({
             </Canvas>
           </View>
         )}
-      </Animated.View>
+      </Animated.View>}
       {children}
     </Ctx.Provider>
   );
