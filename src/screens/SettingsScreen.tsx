@@ -38,6 +38,7 @@ import { LookTiles, ProfileHero } from '../components/SettingsLook';
 import { useStreak } from '../data/streak';
 import { useFrame as useAvatarFrame } from '../data/frames';
 import { RingAvatar } from '../components/StreakAvatar';
+import { StreakBadge } from '../components/StreakFlame';
 import { onTabShown, requestTab } from '../nav/homeEvents';
 import { popMode } from '../theme/pop';
 
@@ -164,10 +165,10 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
   // 1. Profile at the top: avatar, name, streak and Edit profile.
   // Tapping the avatar or name opens my profile in Library.
   const heroName = profile.name || (session?.mode === 'account' ? session.username : t('settings.guestMode'));
-  const heroSub = [session?.mode === 'account' ? `#${profile.tag}` : t('settings.guestMode'), streak.current > 0 ? t('settings.streakDays', { n: streak.current }) : '']
-    .filter(Boolean)
-    .join(', ');
-  const accountCard = <ProfileHero name={heroName} sub={heroSub} avatar={avatar} onOpen={() => requestTab('library')} onEdit={() => setEditOpen(true)} />;
+  const heroSub = session?.mode === 'account' ? `#${profile.tag}` : t('settings.guestMode');
+  const streakLabel = streak.current > 0 ? t('settings.streakDays', { n: streak.current }) : '';
+  const badge = streakLabel ? <StreakBadge days={streak.current} muted={!streak.listenedToday} label={streakLabel} /> : null;
+  const accountCard = <ProfileHero name={heroName} sub={heroSub} streak={badge} streakLabel={streakLabel} avatar={avatar} onOpen={() => requestTab('library')} onEdit={() => setEditOpen(true)} />;
   // Profile not synced: why + retry, right under the account card
   // 10/12: Edit profile moved into the hero; this group only shows when the profile did not sync
   const syncRow = (

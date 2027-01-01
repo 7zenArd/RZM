@@ -35,6 +35,7 @@ import { openMyQr } from './QrSheet';
 import { Tap } from './Tap';
 import { GlassNow, hasAppleGlass } from './Glass';
 import { RingAvatar } from './StreakAvatar';
+import { StreakBadge } from './StreakFlame';
 import { CountryPicker } from './CountryPicker';
 import { useCountry } from '../data/country';
 import { LANGUAGES } from '../i18n';
@@ -277,8 +278,8 @@ export function AccountDrawer() {
           <Pressable onPress={go(() => requestTab('library'))} hitSlop={8} accessibilityRole="button">
             <Text numberOfLines={1} style={{ color: soft, fontSize: 14 }}>{t('drawer.viewProfile')}</Text>
           </Pressable>
-          <Pressable onPress={go(() => push({ type: 'borders' }))} hitSlop={8} accessibilityRole="button" style={{ flexShrink: 1 }}>
-            <Text numberOfLines={1} style={{ color: text, fontSize: 14 }}>{t('drawer.sub.streak', { n: String(streak.current) })}</Text>
+          <Pressable onPress={go(() => push({ type: 'borders' }))} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('drawer.sub.streak', { n: String(streak.current) })} style={{ flexShrink: 1 }}>
+            <StreakBadge days={streak.current} muted={!streak.listenedToday} label={t('drawer.sub.streak', { n: String(streak.current) })} />
           </Pressable>
         </View>
       </View>

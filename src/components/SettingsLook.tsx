@@ -29,12 +29,16 @@ export function ProfileHero({
   name,
   sub,
   avatar,
+  streak,
+  streakLabel,
   onOpen,
   onEdit,
 }: {
   name: string;
   sub: string;
   avatar: React.ReactNode;
+  streak?: React.ReactNode;
+  streakLabel?: string;
   onOpen: () => void;
   onEdit: () => void;
 }) {
@@ -44,15 +48,16 @@ export function ProfileHero({
   const { text, textSecondary } = theme.colors;
   return (
     <View style={styles.hero}>
-      <Tap kind="row" radius={16} onPress={onOpen} style={styles.heroMain}>
+      <Tap kind="row" radius={16} onPress={onOpen} accessibilityLabel={[name, sub, streakLabel].filter(Boolean).join(', ')} style={styles.heroMain}>
         {avatar}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={{ color: text, fontSize: 20, fontWeight: '600' }}>
             {name}
           </Text>
-          <Text numberOfLines={1} style={{ color: textSecondary, fontSize: 13, marginTop: 2 }}>
-            {sub}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 8, rowGap: 2, marginTop: 2 }}>
+            <Text numberOfLines={1} style={{ color: textSecondary, fontSize: 13, flexShrink: 1 }}>{sub}</Text>
+            {streak}
+          </View>
         </View>
       </Tap>
       <Tap kind="button" radius={pop ? 10 : 16} onPress={onEdit} style={[styles.edit, { borderRadius: pop ? 10 : 16 }, lookSkin(theme)]}>
