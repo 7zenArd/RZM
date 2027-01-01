@@ -26,8 +26,8 @@ assert.equal(release.parsePublishedAndroidRelease(make('v1.1.8', { prerelease: t
 assert.equal(release.parsePublishedAndroidRelease(make('v1.1.8', { assets: [] })), null);
 assert.equal(release.parsePublishedAndroidRelease(make('v1.1.8', { assets: [{ name: 'RZM-v1.1.8-arm64.apk', state: 'uploaded', size: 0 }] })), null);
 assert.equal(release.parsePublishedAndroidRelease(make('../v1.1.8')), null);
-assert.equal(release.parsePublishedAndroidRelease(make('v1.1.8', { html_url: 'https://evil.example/' })).url, 'https://github.com/7zenArd/RZM-releases/releases/tag/v1.1.8');
-assert.equal(release.parsePublishedAndroidRelease(make('v1.1.8', { assets: [{ name: 'RZM-v1.1.8-arm64.apk', state: 'uploaded', size: 123, browser_download_url: 'https://evil.example/app.apk' }] })).apkUrl, 'https://github.com/7zenArd/RZM-releases/releases/download/v1.1.8/RZM-v1.1.8-arm64.apk');
+assert.equal(release.parsePublishedAndroidRelease(make('v1.1.8', { html_url: 'https://evil.example/' })).url, 'https://github.com/7zenArd/RZM/releases/tag/v1.1.8');
+assert.equal(release.parsePublishedAndroidRelease(make('v1.1.8', { assets: [{ name: 'RZM-v1.1.8-arm64.apk', state: 'uploaded', size: 123, browser_download_url: 'https://evil.example/app.apk' }] })).apkUrl, 'https://github.com/7zenArd/RZM/releases/download/v1.1.8/RZM-v1.1.8-arm64.apk');
 
 const values = new Map();
 const storage = { getItem: async (k) => values.get(k) ?? null, setItem: async (k, v) => { values.set(k, v); }, removeItem: async (k) => { values.delete(k); } };

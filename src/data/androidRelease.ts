@@ -1,6 +1,6 @@
 // Only accept stable APK releases from RZM's public download repository.
 // Build numbers still need to increase when publishing so Android can install the update.
-export const RELEASE_REPOSITORY = '7zenArd/RZM-releases';
+export const RELEASE_REPOSITORY = '7zenArd/RZM';
 export const RELEASE_API = `https://api.github.com/repos/${RELEASE_REPOSITORY}/releases/latest`;
 
 export type AndroidRelease = { version: string; tag: string; url: string; apkUrl: string };

@@ -1,8 +1,7 @@
 # Android update notices
 
 RZM checks the latest **published, non-prerelease** GitHub release in
-`7zenArd/RZM-releases`. The download repository is public; the application
-source repository remains private. No GitHub credential belongs in the app.
+`7zenArd/RZM`. The repository is public. No GitHub credential belongs in the app.
 
 The notice appears while the app is in the foreground. It opens the direct APK download
 only after the listener taps the button; the browser download and Android's
@@ -18,7 +17,7 @@ update. This is not a push notification while the app is closed.
    RZM release key. Verify the package ID, version name, version code, signing
    certificate, 16 KB alignment and SHA-256 before distributing it. A different
    signing key cannot update an existing installation.
-3. Create a draft release in `7zenArd/RZM-releases` tagged `v<version>` and
+3. Create a draft release in `7zenArd/RZM` tagged `v<version>` and
    upload exactly `RZM-v<version>-arm64.apk`. Include the applicable existing
    third-party notices. Do not upload credentials or the private source tree.
 4. Verify the uploaded APK's size and GitHub SHA-256 against the local file.
