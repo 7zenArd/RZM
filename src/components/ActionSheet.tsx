@@ -122,6 +122,7 @@ export function ActionSheetProvider({ children, closePlayer }: { children: React
 
   // ---- Mở / đóng
   const mountedRef = useRef(false); // tấm đang có trên màn hình (kể cả lúc đang trượt xuống)
+  const needsEntrance = useRef(false);
   mountedRef.current = !!content;
   const present = useCallback(
     (c: Content) => {
@@ -130,7 +131,10 @@ export function ActionSheetProvider({ children, closePlayer }: { children: React
       if (c.kind === 'song') setDid({});
       setShown(true);
       if (mountedRef.current) y.value = withSpring(0, SPRING); // đang đóng dở mà mở lại: kéo lên luôn
-      else y.value = 2000; // chưa có: chờ đo chiều cao rồi trượt lên (onCardLayout)
+      else {
+        needsEntrance.current = true;
+        y.value = 2000; // chưa có: chờ đo chiều cao rồi trượt lên (onCardLayout)
+      }
     },
     [y]
   );
@@ -158,9 +162,11 @@ export function ActionSheetProvider({ children, closePlayer }: { children: React
 
   // Card vừa đo xong chiều cao lần đầu: trượt lên từ đáy
   const onCardLayout = (h: number) => {
-    const first = y.value >= 1999;
     cardH.value = h;
-    if (first) {
+    // Shared-value writes can reach the UI thread after onLayout fires. Track the first layout on the JS thread instead
+    // of reading y here, otherwise reopening can leave the sheet at its previous off-screen closing position.
+    if (needsEntrance.current) {
+      needsEntrance.current = false;
       y.value = h + 40;
       y.value = withSpring(0, SPRING);
     }
