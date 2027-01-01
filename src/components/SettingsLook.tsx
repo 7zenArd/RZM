@@ -2,6 +2,7 @@
 // (theme, player, dock, app icon), and the Support card as a plain card like the others. Every piece follows the
 // active theme: glass slab on Default, outlined card with a hard shadow on Pop.
 import { LOOK_NAME, lookOf } from '../player/looks';
+import { useLabAccess } from '../data/variant';
 import React from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Text } from './T';
@@ -28,12 +29,16 @@ export function ProfileHero({
   name,
   sub,
   avatar,
+  streak,
+  streakLabel,
   onOpen,
   onEdit,
 }: {
   name: string;
   sub: string;
   avatar: React.ReactNode;
+  streak?: React.ReactNode;
+  streakLabel?: string;
   onOpen: () => void;
   onEdit: () => void;
 }) {
@@ -43,15 +48,16 @@ export function ProfileHero({
   const { text, textSecondary } = theme.colors;
   return (
     <View style={styles.hero}>
-      <Tap kind="row" radius={16} onPress={onOpen} style={styles.heroMain}>
+      <Tap kind="row" radius={16} onPress={onOpen} accessibilityLabel={[name, sub, streakLabel].filter(Boolean).join(', ')} style={styles.heroMain}>
         {avatar}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={{ color: text, fontSize: 20, fontWeight: '600' }}>
             {name}
           </Text>
-          <Text numberOfLines={1} style={{ color: textSecondary, fontSize: 13, marginTop: 2 }}>
-            {sub}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 8, rowGap: 2, marginTop: 2 }}>
+            <Text numberOfLines={1} style={{ color: textSecondary, fontSize: 13, flexShrink: 1 }}>{sub}</Text>
+            {streak}
+          </View>
         </View>
       </Tap>
       <Tap kind="button" radius={pop ? 10 : 16} onPress={onEdit} style={[styles.edit, { borderRadius: pop ? 10 : 16 }, lookSkin(theme)]}>
@@ -139,6 +145,7 @@ function DockPreview() {
 // Classic ↔ Vinyl in place (it only has two looks, so it never needed a page)
 export function LookTiles({ onTheme, onDock, onPlayer }: { onTheme: () => void; onDock: () => void; onPlayer: () => void }) {
   const { theme } = useTheme();
+  const lab = useLabAccess();
   const t = useT();
   const pop = theme.style === 'pop';
   const themeName = pop ? POP_THEME_NAMES[theme.pop.theme] : theme.style === 'minimal' ? t('settings.playerMinimal') : t(`preset.${theme.preset}` as never);
@@ -147,7 +154,7 @@ export function LookTiles({ onTheme, onDock, onPlayer }: { onTheme: () => void; 
     {
       key: 'player',
       title: t('settings.tile.player'),
-      value: t(LOOK_NAME[lookOf(theme.player.look)]),
+      value: t(LOOK_NAME[lookOf(theme.player.look, lab)]),
       preview: <PlayerPreview />,
       onPress: onPlayer,
       haptic: 'select',

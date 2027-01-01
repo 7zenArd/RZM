@@ -4,7 +4,7 @@ import { Text } from '../components/T';
 import { resetVinylFlags, setVinylFlag, useVinylFlags, VINYL_FLAGS } from '../debug/vinylFlags';
 import { isStableBuild } from '../data/channel';
 import { runBench } from '../debug/bench';
-import { IS_LAB } from '../data/variant';
+import { useLabAccess } from '../data/variant';
 import { PERF_FLAGS, resetPerfFlags, setPerfFlag, usePerfFlags } from '../debug/perfFlags';
 import { GlassLab } from '../debug/GlassLab';
 import { Ionicons } from '@expo/vector-icons';
@@ -38,6 +38,7 @@ const TAG_COLOR: Record<LogTag, string> = {
 
 // Nhật ký dò lỗi (Cài đặt → Nhật ký): dòng mới nhất ở trên, lọc theo loại, chép / gửi, xoá
 export function LogScreen({ day = null }: { day?: string | null }) {
+  const lab = useLabAccess();
   const CIRCLE_R = squareRadius(38); // computed while rendering so Theme Studio → Button shape applies
   const { theme } = useTheme();
   const { text, textSecondary, surface, accent, accentText, onAccent, border } = theme.colors;
@@ -162,7 +163,7 @@ export function LogScreen({ day = null }: { day?: string | null }) {
           </View>
         )}
         {/* fps hunt (Lab, 11/12): an fps meter + one switch per suspect of the Library's ~40 fps. Lab only */}
-        {IS_LAB && (
+        {lab && (
         <>
         <Tap kind="button" radius={14} onPress={() => setFpsOpen((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 }}>
           <Ionicons name="speedometer-outline" size={18} color={text} />

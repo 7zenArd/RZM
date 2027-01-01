@@ -1,3 +1,6 @@
+import { currentAccount, useSession } from './auth';
+import { isOwnerAccount } from './ownerAccess';
+
 // Which app this is. ZYX Lab (the test app, app id ending in .zyx.lab — scripts/ci/lab-variant.js) shows things that
 // are still being tried; the stable app and ZYX Beta do not.
 // 12/12 and 23/12 (Tyson), v1.4.0 and v1.5.0: Lab only = the players Minimal (dev) (code name halo) and Beach
@@ -11,3 +14,11 @@ function isLab(): boolean {
   }
 }
 export const IS_LAB = isLab();
+
+
+// A Lab build remains available as before; the owner can use the same experimental UI on stable.
+export function hasLabAccess(): boolean { return IS_LAB || isOwnerAccount(currentAccount()); }
+export function useLabAccess(): boolean {
+  const session = useSession();
+  return IS_LAB || (session?.mode === 'account' && isOwnerAccount(session));
+}

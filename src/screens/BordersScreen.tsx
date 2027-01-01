@@ -15,9 +15,12 @@ import { Tap } from '../components/Tap';
 import { Count } from '../components/Count';
 import { Alex } from '../components/Alex';
 import { RingAvatar } from '../components/StreakAvatar';
+import { StreakFlame } from '../components/StreakFlame';
+import { flameTier } from '../data/streakFlame';
 import { useProfile } from '../data/profile';
 import { BORDERS, spendFreeze, useStreak, wearBorder } from '../data/streak';
-import { FRAMES_ON, isPremiumFrame, ownedFrames, useFrame, wearFrame } from '../data/frames';
+import { isPremiumFrame, ownedFrames, useFrame, wearFrame } from '../data/frames';
+import { useLabAccess } from '../data/variant';
 
 export function BordersScreen() {
   const { theme } = useTheme();
@@ -28,6 +31,7 @@ export function BordersScreen() {
   const s = useStreak();
   const profile = useProfile();
   const frame = useFrame();
+  const lab = useLabAccess();
   const { text, textSecondary, accent, onAccent } = theme.colors;
   const dark = theme.colors.glassTint === 'dark';
   const initial = profile.name.slice(0, 1).toUpperCase();
@@ -49,8 +53,24 @@ export function BordersScreen() {
       <View style={[...card, { alignItems: 'center', paddingTop: 48, paddingBottom: 28 }]}>
         <FrostFill radius={24} />
         <Alex size={72} mood={s.listenedToday ? 'happy' : 'open'} />
-        <Count value={s.current} prefix="🔥 " style={[styles.big, { color: text }]} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 8 }}>
+          <StreakFlame days={s.current} size={48} animate />
+          <Count value={s.current} style={[styles.big, { color: text }]} />
+        </View>
         <Text style={{ color: text, opacity: 0.8, fontSize: 14 }}>{t('streak.days', { best: s.best })}</Text>
+        <View style={{ alignSelf: 'stretch', marginTop: 20, paddingHorizontal: 8 }}>
+          <Text style={{ color: text, fontSize: 12, fontWeight: '700', marginBottom: 10 }}>{t('streak.milestones')}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+            {BORDERS.map((goal) => {
+              const reached = s.current >= goal.days;
+              const tint = flameTier(goal.days).color;
+              return <View key={goal.id} accessible style={{ flex: 1, alignItems: 'center', gap: 5 }} accessibilityLabel={`${t('streak.need', { n: goal.days })}, ${t(reached ? 'streak.reached' : 'streak.upcoming')}`}>
+                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: reached ? tint : 'transparent', borderWidth: 1.5, borderColor: reached ? tint : textSecondary }} />
+                <Text style={{ color: reached ? text : textSecondary, fontSize: 11, fontVariant: ['tabular-nums'] }}>{goal.days}</Text>
+              </View>;
+            })}
+          </View>
+        </View>
         <Text style={{ color: text, opacity: 0.8, fontSize: 13, marginTop: 10, textAlign: 'center' }}>
           {s.listenedToday ? t('streak.doneToday') : t('streak.notYet')}
         </Text>
@@ -96,11 +116,11 @@ export function BordersScreen() {
       <Text style={{ color: textSecondary, fontSize: 12, marginTop: 14, textAlign: 'center' }}>{t('streak.localNote')}</Text>
 
       {/* Avatar frames: four free ones, and premium sets (bought later; open to everyone on the test builds) */}
-      {FRAMES_ON && (
+      {lab && (
       <>
           <Text style={[styles.section, { color: text }]}>{t('frame.title')}</Text>
           <View style={styles.grid}>
-            {[null, ...ownedFrames()].map((id) => {
+            {[null, ...ownedFrames(lab)].map((id) => {
               const on = frame === id;
               return (
                 <Tap key={id ?? 'none'} kind="button" radius={20} onPress={() => wearFrame(id)} accessibilityState={{ selected: on }} style={[...card, styles.frameTile, on && { borderColor: accent, borderWidth: 2 }]}>
@@ -126,7 +146,7 @@ const styles = StyleSheet.create({
   circle: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 20, fontWeight: '800' },
   card: { borderRadius: 24, borderCurve: 'continuous', padding: 14, overflow: 'hidden' },
-  big: { fontSize: 40, fontWeight: '900', marginTop: 8 },
+  big: { fontSize: 40, fontWeight: '900' },
   btn: { marginTop: 14, height: 44, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
   section: { fontSize: 17, fontWeight: '800', marginTop: 24, marginBottom: 10, marginLeft: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

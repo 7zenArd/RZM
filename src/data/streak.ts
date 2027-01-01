@@ -3,6 +3,8 @@
 // border for good. Everything is on this device for now (no server copy yet).
 import { useSyncExternalStore } from 'react';
 import { dbVersion, getPlayDays, kvGet, kvSet, subscribeDb } from './db';
+import { currentAccount } from './auth';
+import { isOwnerAccount } from './ownerAccess';
 
 export type BorderId = 'ice' | 'neon' | 'rainbow' | 'gold' | 'diamond';
 export const BORDERS: { id: BorderId; days: number }[] = [
@@ -81,17 +83,23 @@ function compute(): Streak {
     const keep = [...unlocked];
     later(() => kvSet(K_UNLOCKED, keep));
   }
-  const list = BORDERS.map((b) => b.id).filter((id) => unlocked.has(id));
-  const latest = list[list.length - 1] ?? null;
+  // The owner's cosmetic override is evaluated for the current account only. It never writes
+  // artificial listening history or permanent unlocks into this device's shared database.
+  const owner = isOwnerAccount(currentAccount());
+  const earned = BORDERS.map((b) => b.id).filter((id) => unlocked.has(id));
+  const list = owner ? BORDERS.map((b) => b.id) : earned;
+  const latest = earned[earned.length - 1] ?? null;
+  const selected = kvGet<BorderId>(K_BORDER);
+
   const usedThisWeek = frozen.some((f) => weekOf(f) === weekOf(today));
   return {
-    current: cur,
-    best,
+    current: owner ? Math.max(100, cur) : cur,
+    best: owner ? Math.max(100, best) : best,
     listenedToday,
     freezeLeft: !usedThisWeek,
     atRisk: !listenedToday && cur > 0,
     unlocked: list,
-    border: kvGet<BorderId>(K_BORDER),
+    border: selected && list.includes(selected) ? selected : null,
     newUnlock: latest && kvGet<string>(K_SEEN) !== latest ? latest : null,
   };
 }

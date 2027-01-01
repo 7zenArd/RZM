@@ -7,11 +7,11 @@
 // The choice is kept on this phone (other people do not see it yet — that needs a column on the server).
 import { useSyncExternalStore } from 'react';
 import { kvGet, kvSet } from './db';
-import { IS_LAB } from './variant';
+import { hasLabAccess, useLabAccess } from './variant';
 
 // 12/12 (Tyson): frames stay out of the stable app for v1.4.0 (no shop yet, and they are not finished for every style).
 // Off = nobody wears one and the pickers are not shown; the choice saved on the phone is kept for later.
-export const FRAMES_ON = IS_LAB;
+
 import { WHITE_ROSE_CARD, WHITE_ROSE_LAYERS, type LayeredCard, type LayeredFrame } from './frameLayers';
 
 export type FrameId = 'rose_ribbon' | 'midnight_butterfly' | 'golden_laurel' | 'sakura_breeze' | 'christmas' | 'white_rose';
@@ -141,23 +141,26 @@ let current: FrameId | null = (() => {
 })();
 const subs = new Set<() => void>();
 export function wearFrame(id: FrameId | null) {
+  if (id && !hasLabAccess()) return;
   current = id;
   kvSet(KEY, id);
   subs.forEach((f) => f());
 }
 export function useFrame(): FrameId | null {
-  return useSyncExternalStore(
+  const enabled = useLabAccess();
+  const frame = useSyncExternalStore(
     (f) => (subs.add(f), () => subs.delete(f)),
-    () => (FRAMES_ON ? current : null)
+    () => current
   );
+  return enabled ? frame : null;
 }
 
 // Who owns what. The four first frames are free. Premium sets will be bought (kv 'frames.owned' is where a purchase
 // will land); until the shop exists the test builds let everyone wear them, so they can be tried on real phones.
 const K_OWNED = 'frames.owned';
 const PREMIUM_OPEN = true; // TODO(shop): false once frames can be bought
-export function ownedFrames(): FrameId[] {
-  if (!FRAMES_ON) return [];
+export function ownedFrames(enabled = hasLabAccess()): FrameId[] {
+  if (!enabled) return [];
   if (PREMIUM_OPEN) return FRAME_IDS;
   const bought = kvGet<string[]>(K_OWNED) ?? [];
   return FRAME_IDS.filter((id) => !isPremiumFrame(id) || bought.includes(id));

@@ -9,7 +9,8 @@ import { usePerfFlags } from '../../debug/perfFlags';
 import { FrostFill } from './FrostFill';
 import { CookieAvatar } from './Cookie';
 import { skinMode, mono } from '../../theme/skin';
-import { AvatarFrame } from '../AvatarFrame';
+import { RingAvatar } from '../StreakAvatar';
+import type { BorderId } from '../../data/streak';
 import { CardFrameOverlay } from '../CardFrame';
 import { CARD_FRAMES, hasCardFrame, isPremiumFrame, LAYERED_CARDS, type FrameId } from '../../data/frames';
 import React, { useState } from 'react';
@@ -36,13 +37,14 @@ export type ProfileStat = { value: string; label: string };
 export type ProfileRound = { icon: Icon; label: string; onPress: () => void };
 
 export function ProfileHeroCard({
-  cover, wall, avatar, avatarColor, name, tag, status, online, sub, stats, main, rounds, onAvatar, onCover, frame, compact,
+  cover, wall, avatar, avatarColor, name, tag, status, online, sub, stats, main, rounds, onAvatar, onCover, frame, ring, compact,
 }: {
   // compact (Library sideways, 10/12): no tall cover strip on top and no notch; followers / following become one line
   // under the name, and the card frame's ornaments are left out (the avatar frame stays). The card fits a short screen
   compact?: boolean;
   sub?: string; // one small line under the name ("31.3 hours this month")
   frame?: FrameId | null; // avatar frame worn (own profile only for now); a premium set also frames the whole card
+  ring?: BorderId | null;
   cover?: string;
   wall: string;
   avatar?: string;
@@ -80,23 +82,22 @@ export function ProfileHeroCard({
   const cut = ak ? art!.notch!.h * ak : cardFrame ? 78 : 60;
   const hasBtns = !!main || rounds.length > 0;
   const shown = box.w > 0 && box.h > 0;
-  const avatarEl = skinMode.id === 'material' ? (
+  const avatarEl = ring || frame ? (
+    <View style={{ width: 96, height: 96 }}>
+      <RingAvatar size={96} ring={ring ?? null} frame={frame} animated uri={avatar} color={avatarColor} initial={name.slice(0, 1).toUpperCase()} />
+      {online && <View style={[styles.dot, { borderColor: pop ? ink : '#FFFFFF' }]} />}
+    </View>
+  ) : skinMode.id === 'material' ? (
     <View style={{ width: 96, height: 96 }}>
       <CookieAvatar size={96} uri={avatar} color={avatarColor} initial={name.slice(0, 1).toUpperCase()} />
       {online && <View style={[styles.dot, { borderColor: '#FFFFFF' }]} />}
     </View>
   ) : (
-    <View style={[styles.avatar, { backgroundColor: mono(avatarColor) }, frame ? { borderWidth: 0 } : pop ? { borderWidth: 2.5, borderColor: ink } : { borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)' }]}>
+    <View style={[styles.avatar, { backgroundColor: mono(avatarColor) }, pop ? { borderWidth: 2.5, borderColor: ink } : { borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)' }]}>
       <View style={[StyleSheet.absoluteFill, { borderRadius: 48, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }]}>
         {avatar ? <Image source={{ uri: avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : <Text style={{ color: '#FFFFFF', fontSize: 36, fontWeight: '800' }}>{name.slice(0, 1).toUpperCase()}</Text>}
       </View>
       {online && <View style={[styles.dot, { borderColor: pop ? ink : '#FFFFFF' }]} />}
-      {/* avatar frame (data/frames.ts): laid over the avatar, spilling outside it; offset by the border width */}
-      {frame && (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: 96, height: 96 }}>
-          <AvatarFrame id={frame} size={96} animated />
-        </View>
-      )}
     </View>
   );
   return (
