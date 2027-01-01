@@ -4,7 +4,7 @@ import { Text } from '../components/T';
 import { resetVinylFlags, setVinylFlag, useVinylFlags, VINYL_FLAGS } from '../debug/vinylFlags';
 import { isStableBuild } from '../data/channel';
 import { runBench } from '../debug/bench';
-import { useLabAccess } from '../data/variant';
+import { IS_DIAGNOSTICS_BUILD } from '../data/variant';
 import { PERF_FLAGS, resetPerfFlags, setPerfFlag, usePerfFlags } from '../debug/perfFlags';
 import { GlassLab } from '../debug/GlassLab';
 import { Ionicons } from '@expo/vector-icons';
@@ -39,7 +39,12 @@ const TAG_COLOR: Record<LogTag, string> = {
 
 // Nhật ký dò lỗi (Cài đặt → Nhật ký): dòng mới nhất ở trên, lọc theo loại, chép / gửi, xoá
 export function LogScreen({ day = null }: { day?: string | null }) {
-  const lab = useLabAccess();
+  if (!IS_DIAGNOSTICS_BUILD) return null;
+  return <DiagnosticsLogScreen day={day} />;
+}
+
+function DiagnosticsLogScreen({ day }: { day: string | null }) {
+  const lab = IS_DIAGNOSTICS_BUILD;
   const CIRCLE_R = squareRadius(38); // computed while rendering so Theme Studio → Button shape applies
   const { theme } = useTheme();
   const { text, textSecondary, surface, accent, accentText, onAccent, border } = theme.colors;
@@ -135,7 +140,7 @@ export function LogScreen({ day = null }: { day?: string | null }) {
       {!day && <Text style={{ color: textSecondary, fontSize: 13, marginTop: 10 }}>{t('log.hint')}</Text>}
       {/* Vinyl player diagnostics: tắt từng phần rồi mở / đóng player, xem nhật ký còn "khựng" không (tạm thời, sẽ gỡ).
           Ẩn ở bản ổn định cho người dùng (kênh production) */}
-      {!day && !isStableBuild() && (
+      {!day && (IS_DIAGNOSTICS_BUILD || !isStableBuild()) && (
       <View style={[styles.debugBox, { borderColor: border, backgroundColor: surface }]}>
         <Tap kind="button" radius={14} onPress={() => setDebugOpen((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Ionicons name="bug-outline" size={18} color={text} />
