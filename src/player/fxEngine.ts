@@ -48,6 +48,19 @@ export const fxSupported = () => lib() != null;
 const MODE_KEY = 'zyx:fxMode';
 let mode: FxMode = 'off';
 const modeListeners = new Set<() => void>();
+let fxPreparing = false;
+function setFxPreparing(value: boolean) {
+  if (fxPreparing === value) return;
+  fxPreparing = value;
+  modeListeners.forEach((listener) => listener());
+}
+export function useFxPreparing(): boolean {
+  return useSyncExternalStore(
+    (listener) => { modeListeners.add(listener); return () => { modeListeners.delete(listener); }; },
+    () => fxPreparing,
+    () => false,
+  );
+}
 AsyncStorage.getItem(MODE_KEY)
   .then((v) => {
     // 'hall' was taken out of the sound sheet (05/12, kept in the engine): a saved 'hall' starts as off
@@ -76,12 +89,13 @@ let reverb = false; // Reverb is on (its own switch since 23/12, at any speed); 
 const reverbOn = () => reverb && !alone(mode);
 // Bộ hiệu ứng chạy khi có chế độ âm thanh HOẶC đang đổi tốc độ
 // (20/12) ... or the equalizer changes the sound (eqLive, further down)
-export const engineOn = () => mode !== 'off' || speed !== 1 || reverb || eqLive;
+// On Android the main Media3 player handles speed and pitch together; a second decoder is only needed for effects.
+export const engineOn = () => mode !== 'off' || (Platform.OS !== 'android' && speed !== 1) || reverb || eqLive;
 AsyncStorage.multiGet([SPEED_KEY, OLD_SPEED_KEY])
   .then(([[, now], [, old]]) => {
     const v = now != null ? roundSpeed(Number(now)) : old === 'slowedReverb' ? 0.85 : (SPEED_NAMES.find(([, n]) => n === old)?.[0] ?? 1);
     if (now == null && old === 'slowedReverb') oldReverb();
-    if (v !== 1 && Number.isFinite(v) && fxSupported()) {
+    if (v !== 1 && Number.isFinite(v) && (Platform.OS === 'android' || fxSupported())) {
       speed = v;
       uiSpeed = speed;
       liveRate = rate();
@@ -91,15 +105,12 @@ AsyncStorage.multiGet([SPEED_KEY, OLD_SPEED_KEY])
   })
   .catch(() => {});
 // ---------- What the user picked vs what the engine runs ----------
-// Spamming 8D / Slowed / Sped up / Nightcore made the sound crackle (user report 05/12): every tap built a new effect chain
-// (reverb impulses computed on the JS thread, a few hundred ms each) and started a morph on top of the one still running.
-// Now the sheet shows the pick at once (uiMode / uiSpeed), and the engine follows only once the taps settle (latest wins)
+// Coalesce rapid taps so only the latest choice builds an effect chain, while keeping the response short.
 let uiMode: FxMode = 'off';
 let uiSpeed = 1;
-// 08/12 (Tyson: "spam the 4 speeds, then with 8D on"): wait a little longer for the taps to stop, and never start a
-// change while a speed glide is still running; wait for it (at most ~1 s) and then apply only the latest pick
-const SETTLE_MS = 300;
-const GLIDE_WAIT_MS = 120;
+// A short glide must finish before a new graph change, but rapid taps still keep the most recent selection.
+const SETTLE_MS = 80;
+const GLIDE_WAIT_MS = 40;
 let settleTimer: ReturnType<typeof setTimeout> | null = null;
 let settleSince = 0;
 function scheduleCommit() {
@@ -107,7 +118,7 @@ function scheduleCommit() {
   settleSince = Date.now();
   const run = () => {
     settleTimer = null;
-    if (gliding && Date.now() - settleSince < 1300) {
+    if (gliding && Date.now() - settleSince < 500) {
       settleTimer = setTimeout(run, GLIDE_WAIT_MS);
       return;
     }
@@ -123,7 +134,7 @@ export function getFxSpeed() {
 }
 export function setFxSpeed(to: number) {
   const s = roundSpeed(to);
-  if (s !== 1 && !fxSupported()) {
+  if (s !== 1 && Platform.OS !== 'android' && !fxSupported()) {
     showToast('fx.needBuild');
     return;
   }
@@ -155,11 +166,9 @@ function engineSetSpeed(s: number) {
     cancelDip();
     swellNext = engineOn();
     quickSwell = swellNext;
-    // From the plain player: the song keeps its speed until the effects source is running, the sound moves over at the
-    // same speed, and only then the speed glides to the pick. Setting the main player's rate here (until 23/12) gave
-    // three steps in two seconds: the tempo jumped at the old pitch, the volume dipped, then the pitch jumped
-    if (engineOn() && last.playing && curId && failedId !== curId) waitForSource();
-    else settleRate();
+    // Change the main player's tempo immediately while the effects source prepares. It can temporarily preserve pitch
+    // until the effects source takes over; waiting for the whole source previously delayed the tempo by several seconds.
+    settleRate();
     applyMode();
     return;
   }
@@ -176,41 +185,16 @@ function engineSetSpeed(s: number) {
 // The picked speed at once, without a glide: nothing is heard through the effects yet, or they could not start. A source
 // that is already open just takes the new rate (it used to be closed and opened again)
 function settleRate() {
-  if (rateTimer) clearTimeout(rateTimer);
-  rateTimer = null;
   stopGlide();
   const r = rate();
+  // Rebase the clock before switching rates, otherwise a pending source starts at the wrong position.
+  if (last.playing && last.at) {
+    const now = Date.now();
+    last = { ...last, time: last.time + ((now - last.at) / 1000) * liveRate, at: now };
+  }
   liveRate = r;
   audio().setRate(r);
-  if (source && Math.abs(source.rate - r) > 0.001 && source.setRate(r)) source.rate = r;
-}
-// The file of a song that is not on the phone yet has to come first: past this the speed no longer waits for it
-const RATE_WAIT_MS = 2500;
-let rateTimer: ReturnType<typeof setTimeout> | null = null;
-let warmTimer: ReturnType<typeof setInterval> | null = null;
-function waitForSource() {
-  if (rateTimer) clearTimeout(rateTimer);
-  // Getting ready takes three looks (context running, source started, source moving). The main player reports only every
-  // 0.5 s, so that alone was 1.5 s: look more often until the sound has moved over
-  if (warmTimer) clearInterval(warmTimer);
-  warmTimer = setInterval(() => {
-    if (rateTimer && wantMix !== 1 && engineOn()) {
-      if (source && source.id === curId) sync();
-      return;
-    }
-    if (warmTimer) clearInterval(warmTimer);
-    warmTimer = null;
-  }, 150);
-  rateTimer = setTimeout(() => {
-    rateTimer = null;
-    if (gliding || Math.abs(liveRate - rate()) < 0.001) return;
-    if (heard()) {
-      glideTo(rate()); // the sound has moved over but the speed did not follow
-      return;
-    }
-    flog(`speed: effects not ready after ${RATE_WAIT_MS} ms, the main player takes ${rate()}x`);
-    settleRate();
-  }, RATE_WAIT_MS);
+  if (source && source.id === curId && Math.abs(source.rate - r) > 0.001 && source.setRate(r)) source.rate = r;
 }
 
 // ---------- Trượt tốc độ kiểu đĩa than ----------
@@ -234,7 +218,7 @@ function glideTo(target: number, done?: () => void) {
     done?.();
     return;
   }
-  const MS = 800;
+  const MS = 200;
   const STEP = 32;
   const steps = Math.max(1, Math.round(MS / STEP));
   const mid = Math.ceil(steps / 2);
@@ -368,8 +352,8 @@ function engineSetMode(m: FxMode) {
     transition(() => applyMode(true));
     return;
   }
-  // 08/12: 8D on / off while a speed is running: dip the volume, swap, swell back (was an instant swap, it clicked)
-  transition(() => applyMode());
+  // Existing effects use a graph crossfade, so start that fade immediately without an additional volume dip.
+  applyMode();
 }
 export function useFxMode(): FxMode {
   return useSyncExternalStore(
@@ -508,7 +492,8 @@ function engineSetReverb(on: boolean) {
     applyMode();
     return;
   }
-  transition(() => applyMode(!engineOn()));
+  if (engineOn()) applyMode();
+  else transition(() => applyMode(true));
 }
 
 // ---------- Underwater (23/12, Tyson's mock) ----------
@@ -1018,13 +1003,13 @@ function buildChain(c: Ctx, m: FxMode, reverb: boolean, startGain = 1) {
       gain.connect(tone);
       const t = c.currentTime;
       gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(1, t + 0.5);
+      gain.gain.linearRampToValueAtTime(1, t + 0.2);
       const old = cur;
       cur = { verb, gain, sec };
       if (!old) return;
       old.gain.gain.cancelScheduledValues(t);
       old.gain.gain.setValueAtTime(old.gain.gain.value, t);
-      old.gain.gain.linearRampToValueAtTime(0, t + 0.5);
+      old.gain.gain.linearRampToValueAtTime(0, t + 0.2);
       setTimeout(() => {
         try {
           old.verb.disconnect();
@@ -1067,9 +1052,9 @@ function buildChain(c: Ctx, m: FxMode, reverb: boolean, startGain = 1) {
     const sin = c.createOscillator();
     sin.frequency.value = RATE;
     const panDepth = keep(c.createGain());
-    // Lan dần ra hai bên tai: độ xoay tăng từ 0 lên hết trong ~2,5 giây
+    // Bring the spatial movement in quickly while keeping a short ramp to avoid a click.
     panDepth.gain.setValueAtTime(0, c.currentTime);
-    panDepth.gain.linearRampToValueAtTime(0.9, c.currentTime + 2.5);
+    panDepth.gain.linearRampToValueAtTime(0.9, c.currentTime + 0.45);
     sin.connect(panDepth);
     panDepth.connect(pan.pan);
 
@@ -1325,6 +1310,7 @@ function buildChain(c: Ctx, m: FxMode, reverb: boolean, startGain = 1) {
 
 // mix: 0 = tiếng ra từ trình phát chính, 1 = tiếng ra từ bộ hiệu ứng. Chuyển dần cho khỏi giật
 let mix = 0;
+let mixActual = 0; // last volume sent to the main player; mix itself is the target
 let mixTimer: ReturnType<typeof setInterval> | null = null;
 function setMix(target: number, seconds = 0.35) {
   const c = ctx;
@@ -1337,22 +1323,23 @@ function setMix(target: number, seconds = 0.35) {
   }
   // Trình phát chính: đổi âm lượng theo từng bước nhỏ cùng lúc
   if (mixTimer) clearInterval(mixTimer);
-  const from = mix;
-  const steps = Math.max(1, Math.round(seconds / 0.04));
-  let k = 0;
+  const from = mixActual;
   mix = target;
-  if (steps === 1) {
+  if (seconds <= 0) {
+    mixActual = target;
     audio().setFxMix(target);
     return;
   }
+  const started = Date.now();
   mixTimer = setInterval(() => {
-    k++;
-    audio().setFxMix(from + ((target - from) * k) / steps);
-    if (k >= steps && mixTimer) {
+    const progress = Math.min(1, Math.max(0, (Date.now() - started) / (seconds * 1000)));
+    mixActual = from + (target - from) * progress;
+    audio().setFxMix(mixActual);
+    if (progress >= 1 && mixTimer) {
       clearInterval(mixTimer);
       mixTimer = null;
     }
-  }, 40);
+  }, 16);
 }
 
 // ---------- Nhỏ xuống - to lên khi đổi chế độ ----------
@@ -1360,7 +1347,7 @@ let duck = 1;
 let duckTimer: ReturnType<typeof setInterval> | null = null;
 let transTok = 0;
 let quickSwell = false; // ... with the short dip (a speed change), not the slow swell of 8D
-const QUICK: [number, number] = [0.12, 0.4];
+const QUICK: [number, number] = [0.04, 0.18];
 let swellNext = false; // bộ hiệu ứng sẵn sàng lần tới thì chuyển sang bằng kiểu nhỏ xuống - to lên
 let wantMix = 0;
 
@@ -1397,9 +1384,8 @@ function rampDuck(target: number, seconds: number): Promise<void> {
   });
 }
 
-// Nhỏ xuống còn ~30% trong 0,3s → làm thay đổi (đổi chuỗi hiệu ứng / chuyển đường tiếng) → to dần lên trong 1,5s
-// times: how long it goes down and up, in seconds
-async function transition(change: () => void, [down, up]: [number, number] = [0.3, 1.5]) {
+// Keep a brief dip around graph changes to avoid clicks without delaying the selected sound for seconds.
+async function transition(change: () => void, [down, up]: [number, number] = [0.06, 0.22]) {
   const tok = ++transTok;
   await rampDuck(0.3, down);
   if (tok !== transTok) return;
@@ -1630,6 +1616,7 @@ async function loadTrack(id: string) {
   if (!c) return;
   loadingId = id;
   loadingTok = token;
+  setFxPreparing(true);
   try {
     const uri = await fileFor(id);
     if (token !== loadToken) return;
@@ -1658,6 +1645,15 @@ async function loadTrack(id: string) {
     dropSource();
     source = s;
     sync(true);
+    // The normal player reports its position every 500 ms. Check the new decoder briefly at shorter intervals so
+    // it can take over as soon as it has actually started, without restarting it on each check.
+    let checks = 0;
+    const warm = () => {
+      if (token !== loadToken || source !== s || !engineOn() || !last.playing || checks++ >= 25) return;
+      sync();
+      if (source === s && !(wantMix === 1 && prog.src === s && prog.ok)) setTimeout(warm, 100);
+    };
+    setTimeout(warm, 100);
   } catch (e) {
     if (token !== loadToken) return;
     console.warn('[fx] không dựng được bài', id, e);
@@ -1667,7 +1663,10 @@ async function loadTrack(id: string) {
     endHold();
     if (Math.abs(liveRate - rate()) > 0.001) settleRate();
   } finally {
-    if (loadingTok === token) loadingId = null;
+    if (loadingTok === token) {
+      loadingId = null;
+      setFxPreparing(false);
+    }
   }
 }
 
@@ -1678,8 +1677,9 @@ let morphTimer: ReturnType<typeof setTimeout> | null = null;
 // instant: đổi ngay (không morph)
 function applyMode(instant = false) {
   if (!engineOn()) {
+    setFxPreparing(false);
     wantMix = 0;
-    setMix(0, instant ? 0.05 : 0.35);
+    setMix(0, instant ? 0.22 : 0.35);
     const c = ctx;
     setTimeout(() => {
       if (engineOn()) return;
@@ -1693,7 +1693,6 @@ function applyMode(instant = false) {
   }
   const c = context();
   if (!c) return;
-  let morphed = false;
   if (chain?.key !== chainKey() && Date.now() < morphUntil) {
     // A morph is still running: never stack a third chain on it (its gain would jump mid-ramp → a click).
     // Come back when it ends; whatever is picked by then is what gets built
@@ -1707,8 +1706,8 @@ function applyMode(instant = false) {
     const old = chain;
     const live = !!old && mix > 0.5 && !!source && source.id === curId && last.playing && !instant;
     if (old && live) {
-      // Morph: chuỗi cũ tan dần, chuỗi mới hiện dần (~1,2s). 8D lan dần ra hai tai, đuôi vang cũ nhỏ dần chứ không bị cắt
-      const MORPH = 1.2;
+      // Crossfade adjacent graphs briefly; retain the old tail until it fades out.
+      const MORPH = 0.24;
       const nw = buildChain(c, mode, reverbOn(), 0);
       const t0 = c.currentTime;
       old.exit.gain.cancelScheduledValues(t0);
@@ -1719,7 +1718,6 @@ function applyMode(instant = false) {
       chain = nw;
       morphUntil = Date.now() + MORPH * 1000;
       flog(`morph ${old.key} → ${nw.key}`);
-      morphed = true;
       setTimeout(() => old.stop(), MORPH * 1000 + 300);
     } else {
       old?.stop();
@@ -1727,10 +1725,9 @@ function applyMode(instant = false) {
     }
   }
   if (curId && source?.id !== curId && !(loadingId === curId && loadingTok === loadToken)) loadTrack(curId);
-  // A morph keeps the same source playing and only crossfades two chains, so the source must not be restarted here:
-  // the forced re-seek (log: "tua lại: lệch 0.03s" right after every morph) cut the waveform and crackled for a moment
-  // each time 8D was switched (Tyson 20/12). A real drift is still caught by the regular 0.5 s sync
-  sync(!morphed);
+  // Graph and parameter changes do not change the playing position. A forced sync here re-seeks a healthy source,
+  // cutting the waveform and producing clicks; sync still corrects genuine drift, pauses and rate mismatches.
+  sync();
 }
 
 // Mở lại nguồn của bài đang phát (tiếng tạm về trình phát chính trong lúc mở)
@@ -1911,7 +1908,7 @@ function sync(force = false) {
       const quick = quickSwell;
       quickSwell = false;
       transition(() => {
-        setMix(1, 0.05);
+        setMix(1, 0.22);
         catchUp();
       }, quick ? QUICK : undefined);
     } else {
@@ -1935,10 +1932,8 @@ function lookForHole(src: FxSource, p: number, t: number) {
   holeAt = { src, p, t, rate: liveRate, seek: lastSeekAt };
 }
 
-// The sound has just moved to the effects at the old speed (waitForSource): now the speed glides to the pick
+// The effects source can become ready after a speed change; reconcile it with the latest selection.
 function catchUp() {
-  if (rateTimer) clearTimeout(rateTimer);
-  rateTimer = null;
   if (engineOn() && !gliding && Math.abs(liveRate - rate()) > 0.001) setTimeout(() => engineOn() && !gliding && Math.abs(liveRate - rate()) > 0.001 && glideTo(rate()), 90);
 }
 

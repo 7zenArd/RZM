@@ -1,3 +1,21 @@
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlaylist.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
+@@ -4,6 +4,7 @@ import android.content.Context
+ import androidx.media3.common.AudioAttributes
+ import androidx.media3.common.MediaItem
+ import androidx.media3.common.PlaybackException
++import androidx.media3.common.PlaybackParameters
+ import androidx.media3.common.Player
+ import androidx.media3.common.util.UnstableApi
+ import androidx.media3.exoplayer.ExoPlayer
+@@ -193,5 +194,5 @@ class AudioPlaylist(
+   override fun setPlaybackRate(rate: Float) {
+     val boundedRate = rate.coerceIn(0.1f, 2.0f)
+     currentRate = boundedRate
+-    ref.setPlaybackSpeed(boundedRate)
++    ref.playbackParameters = PlaybackParameters(boundedRate, boundedRate)
+   }
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/MetadataInjectingPlayer.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/MetadataInjectingPlayer.kt
 index 18203a3..0a650f6 100644
 --- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/MetadataInjectingPlayer.kt

@@ -24,7 +24,7 @@ import { liveSleepTimer, sleepLeftMinutes } from '../sleepTimerSheet';
 import { useT } from '../../i18n';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EASE_OUT as EASE } from '../../theme/motion';
-import { WATER_DEFAULT, resetHall, roomSeconds, setReverbOn, useReverb, setDepth, setEqKind, setEqOn, setFxMode, setFxSpeed, useDepth, useEq, useFxMode, useFxSpeed, SPEED_MAX, SPEED_MIN, SPEED_NAMES, SPEED_STEP, type EqKind } from '../../player/fxEngine';
+import { WATER_DEFAULT, resetHall, roomSeconds, setReverbOn, useReverb, setDepth, setEqKind, setEqOn, setFxMode, setFxSpeed, useDepth, useEq, useFxMode, useFxPreparing, useFxSpeed, SPEED_MAX, SPEED_MIN, SPEED_NAMES, SPEED_STEP, type EqKind } from '../../player/fxEngine';
 import { cancelSleepTimer, sleepMinutes, useSleepTimer } from '../../player/sleepTimer';
 import { FADE_MAX, FADE_STEP, setCrossfade, useCrossfade } from '../../player/crossfade';
 import { OutputChip } from './OutputChip';
@@ -48,6 +48,7 @@ export function DeckSheet({ onClosed }: { onClosed: () => void }) {
   const reduced = useReducedMotion();
   const { width: winW, height: winH } = useWindowDimensions();
   const mode = useFxMode();
+  const preparing = useFxPreparing();
   const speed = useFxSpeed();
   const eq = useEq();
   const room = useReverb();
@@ -227,7 +228,10 @@ export function DeckSheet({ onClosed }: { onClosed: () => void }) {
               {look.id !== 'cartoon' && <View style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: look.ink, opacity: 0.3 }} />}
             </View>
             <View style={[styles.head, wide && { height: 38 }]}>
-              <Text accessibilityRole="header" style={{ color: look.ink, fontSize: 20, fontWeight: look.bold, flexShrink: 1 }}>{t('fx.title')}</Text>
+              <View style={{ flexShrink: 1 }}>
+                <Text accessibilityRole="header" style={{ color: look.ink, fontSize: 20, fontWeight: look.bold }}>{t('fx.title')}</Text>
+                {preparing && <Text accessibilityLiveRegion="polite" numberOfLines={1} style={{ color: look.ink, opacity: 0.75, fontSize: 11 }}>{t('fx.preparing')}</Text>}
+              </View>
               <OutputChip look={look} />
             </View>
           </View>
