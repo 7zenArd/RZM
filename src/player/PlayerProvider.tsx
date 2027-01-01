@@ -159,6 +159,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [index, setIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  // The native player keeps playing during fade-out. Keep the control responsive until it confirms the requested state.
+  const pendingPlayUi = useRef<{ playing: boolean; until: number } | null>(null);
   const [progress, setProgress] = useState(0);
   bgStats.renders++; // đếm số lần vẽ lại (nhật ký nền)
   const [duration, setDuration] = useState(0);
@@ -234,6 +236,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const loadAtRef = useRef(0); // lúc vừa đưa link vào trình phát (0 = không chờ bài nào nạp)
   const load = useCallback(async (t: QueueItem) => {
     if (!musicSupported) return;
+    pendingPlayUi.current = null;
     needsLoad.current = false;
     if (pendingSeek.current && pendingSeek.current.qid !== t.qid) pendingSeek.current = null;
     const id = ++reqId.current;
@@ -788,7 +791,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       if (cur) load(cur);
       return;
     }
-    audio().toggleTransport();
+    const playing = audio().toggleTransport();
+    pendingPlayUi.current = { playing, until: Date.now() + 2500 };
+    setIsPlaying(playing);
   }, [load]);
 
   const pause = useCallback(() => {
@@ -796,6 +801,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     try {
       userToggleAt.current = Date.now(); // the app asked for this pause, so it is not logged as "stopped by the system"
       audio().pauseTransport();
+      pendingPlayUi.current = { playing: false, until: Date.now() + 2500 };
+      setIsPlaying(false);
     } catch {}
   }, []);
 
@@ -900,7 +907,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         lastPst.current = pst;
       }
       bgStats.status++;
-      setIsPlaying(s.playing);
+      const pending = pendingPlayUi.current;
+      if (pending && (pending.playing === s.playing || Date.now() >= pending.until)) pendingPlayUi.current = null;
+      setIsPlaying(pendingPlayUi.current?.playing ?? s.playing);
       // App ở nền: không cập nhật thanh thời gian / lời bài hát (không ai thấy) — trước đây cả player vẽ lại mỗi 0,5 giây
       // ngay cả khi tắt màn hình, cộng dồn làm iOS tắt app vì dùng CPU quá mức (cpu_resource_fatal)
       // While the next song is loading, the player still reports the OLD song: keep its time out of the progress (the

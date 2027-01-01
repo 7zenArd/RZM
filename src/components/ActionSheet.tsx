@@ -436,7 +436,7 @@ export function ActionSheetProvider({ children, closePlayer }: { children: React
           <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: look.dark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.28)' }, backdropStyle]}>
             <Pressable style={{ flex: 1 }} onPress={close} />
           </Animated.View>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.kav} pointerEvents="box-none">
+          <KeyboardAvoidingView behavior="padding" style={styles.kav} pointerEvents="box-none">
             <Animated.View
               onLayout={(e) => onCardLayout(e.nativeEvent.layout.height)}
               accessibilityViewIsModal

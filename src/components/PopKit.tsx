@@ -354,7 +354,7 @@ export function FloatPopup({
           <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="close" />
         </Animated.View>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' && keyboard ? 'padding' : undefined}
+          behavior={keyboard ? 'padding' : undefined}
           pointerEvents="box-none"
           style={{
             flex: 1,
