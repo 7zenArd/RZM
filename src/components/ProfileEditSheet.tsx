@@ -9,6 +9,10 @@ import { popupFill } from './kit/popupFill';
 import { useT } from '../i18n';
 import { Tap } from './Tap';
 import { useContentInsets } from './FloatingDock';
+import { RingAvatar } from './StreakAvatar';
+import { useProfile } from '../data/profile';
+import { useStreak } from '../data/streak';
+import { useFrame } from '../data/frames';
 
 const USE_NATIVE = Platform.OS !== 'web';
 const NAME_MAX = 30;
@@ -37,6 +41,9 @@ export function ProfileEditSheet({
   const t = useT();
   const insets = useSafeAreaInsets();
   const dockInsets = useContentInsets();
+  const profile = useProfile();
+  const streak = useStreak();
+  const frame = useFrame();
   const { text, textSecondary, accent, border, skeleton, onAccent, glassTint } = theme.colors;
 
   const [nameV, setNameV] = useState(name);
@@ -105,7 +112,9 @@ export function ProfileEditSheet({
         >
           <FrostFill radius={24} wash={0.75} />
           <Text style={[styles.title, { color: text }]}>{t('profile.edit')}</Text>
-
+          {!keyboardOpen && <View style={{ height: frame ? 180 : 124, alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
+            <RingAvatar size={96} ring={streak.border} frame={frame} animated uri={profile.avatar} color={profile.avatarColor} initial={(nameV.trim() || name).slice(0, 1).toUpperCase()} />
+          </View>}
           <View style={styles.row}>
             {/* Tên */}
             <View style={[styles.box, { flex: 1.25, borderColor: border, backgroundColor: popupFill(glassTint !== 'dark') }]}>

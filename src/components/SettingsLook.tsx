@@ -2,6 +2,7 @@
 // (theme, player, dock, app icon), and the Support card as a plain card like the others. Every piece follows the
 // active theme: glass slab on Default, outlined card with a hard shadow on Pop.
 import { LOOK_NAME, lookOf } from '../player/looks';
+import { useLabAccess } from '../data/variant';
 import React from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Text } from './T';
@@ -139,6 +140,7 @@ function DockPreview() {
 // Classic ↔ Vinyl in place (it only has two looks, so it never needed a page)
 export function LookTiles({ onTheme, onDock, onPlayer }: { onTheme: () => void; onDock: () => void; onPlayer: () => void }) {
   const { theme } = useTheme();
+  const lab = useLabAccess();
   const t = useT();
   const pop = theme.style === 'pop';
   const themeName = pop ? POP_THEME_NAMES[theme.pop.theme] : theme.style === 'minimal' ? t('settings.playerMinimal') : t(`preset.${theme.preset}` as never);
@@ -147,7 +149,7 @@ export function LookTiles({ onTheme, onDock, onPlayer }: { onTheme: () => void; 
     {
       key: 'player',
       title: t('settings.tile.player'),
-      value: t(LOOK_NAME[lookOf(theme.player.look)]),
+      value: t(LOOK_NAME[lookOf(theme.player.look, lab)]),
       preview: <PlayerPreview />,
       onPress: onPlayer,
       haptic: 'select',

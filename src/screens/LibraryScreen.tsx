@@ -1,3 +1,5 @@
+import { RingAvatar } from '../components/StreakAvatar';
+import { useStreak } from '../data/streak';
 import { TOON_GAP, ToonFill, ToonTile } from '../components/kit/ToonTile';
 import { onLibraryPlaylists } from '../nav/homeEvents';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -62,7 +64,6 @@ import { SegmentSwitch } from '../components/kit/LibrarySwitch';
 import { CLUSTER_H } from '../components/TopCluster';
 import { HEADER_GAP, HEADER_H, HeaderCircle, TabHeader } from '../components/TabHeader';
 import { useFrame as useAvatarFrame } from '../data/frames';
-import { AvatarFrame } from '../components/AvatarFrame';
 
 const H_PAD = 16;
 const NEW_ID = '__new_playlist';
@@ -193,7 +194,8 @@ export function LibraryScreen() {
   const pad = useContentInsets();
   const { width, height } = useFrame();
   const wornFrame = useAvatarFrame(); // avatar frame worn (data/frames.ts)
-  const avatarFrame = skinMode.id ? null : wornFrame; // Dot and Material show no avatar frames
+  const avatarFrame = wornFrame;
+  const streak = useStreak();
   const scrollY = useSharedValue(0); // để ảnh bìa giãn ra khi kéo quá đầu trang
   useDockCollapse(scrollY); // dock Apple Music: cuộn xuống thì thu dock
 
@@ -790,20 +792,15 @@ export function LibraryScreen() {
             </Text>
           </View>
           <Tap kind="button" radius={48} onPress={() => setMeOpen(true)} accessibilityLabel={profile.name} style={{ position: 'absolute', left: 24, top: COVER2_H - 62, width: 96, height: 96 }}>
-            <View style={[styles.avatar2, { backgroundColor: mono(profile.avatarColor) }, skinMode.id === 'cartoon' && { borderWidth: 4, borderColor: skinMode.look.up, boxShadow: '0px 5px 0px rgba(20,28,60,0.28)' }, popMode.on && { borderColor: popMode.ink }, avatarFrame ? { borderWidth: 0 } : null]}>
-              <View style={[StyleSheet.absoluteFill, { borderRadius: 48, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }]}>
-                {profile.avatar ? (
-                  <Image source={{ uri: profile.avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} />
-                ) : (
-                  <Text style={{ color: '#FFFFFF', fontSize: 36, fontWeight: '800' }}>{profile.name.slice(0, 1).toUpperCase()}</Text>
-                )}
-              </View>
-              {avatarFrame && (
-                <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: 96, height: 96 }}>
-                  <AvatarFrame id={avatarFrame} size={96} animated />
+            {avatarFrame || streak.border ? (
+              <RingAvatar size={96} ring={streak.border} frame={avatarFrame} animated uri={profile.avatar} color={profile.avatarColor} initial={profile.name.slice(0, 1).toUpperCase()} />
+            ) : (
+              <View style={[styles.avatar2, { backgroundColor: mono(profile.avatarColor) }, skinMode.id === 'cartoon' && { borderWidth: 4, borderColor: skinMode.look.up, boxShadow: '0px 5px 0px rgba(20,28,60,0.28)' }, popMode.on && { borderColor: popMode.ink }]}>
+                <View style={[StyleSheet.absoluteFill, { borderRadius: 48, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }]}>
+                  {profile.avatar ? <Image source={{ uri: profile.avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : <Text style={{ color: '#FFFFFF', fontSize: 36, fontWeight: '800' }}>{profile.name.slice(0, 1).toUpperCase()}</Text>}
                 </View>
-              )}
-            </View>
+              </View>
+            )}
           </Tap>
           <View style={{ height: skinMode.id === 'cartoon' ? 56 : 44, marginTop: 8, paddingRight: skinMode.id === 'cartoon' ? 20 : 14, flexDirection: 'row', justifyContent: 'flex-end', gap: 22 }}>
             {[
@@ -868,7 +865,7 @@ export function LibraryScreen() {
         visible={meOpen}
         title={profile.tag ? `${profile.name} #${profile.tag}` : profile.name}
         sub={myFollowers == null ? undefined : `${myFollowers} ${t('community.followers')}`}
-        me={{ cover: profile.cover, wall: profile.wallColor, avatar: profile.avatar, name: profile.name, color: profile.avatarColor }}
+        me={{ cover: profile.cover, wall: profile.wallColor, avatar: profile.avatar, name: profile.name, color: profile.avatarColor, ring: streak.border, frame: avatarFrame }}
         onClose={() => setMeOpen(false)}
         items={[
           { label: t('profile.editProfile'), run: () => push({ type: 'editProfile' }) },
@@ -972,6 +969,7 @@ export function LibraryScreen() {
               rounds={[]}
               onAvatar={() => setMeOpen(true)}
               frame={avatarFrame}
+              ring={streak.border}
               compact
             />
             <View style={{ marginTop: 14 }}>
@@ -1037,6 +1035,7 @@ export function LibraryScreen() {
               // camera button on the cover is gone — pictures change on the Edit profile page
               onAvatar={() => setMeOpen(true)}
               frame={avatarFrame}
+              ring={streak.border}
             />
           </View>
         </View>

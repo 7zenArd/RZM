@@ -7,8 +7,7 @@
 //           letters lean as a swell passes; the artist is one centred line above the bottom pill
 //   buttons right column: shuffle, previous, play / pause, next, repeat, with the volume standing beside it;
 //           bottom: one pill with like, audio mode and queue
-// Upright only, Lab only (NowPlayingScreen offers it). No time bar yet, and a song without synced lyrics shows no
-// lyric block: both are still to be designed.
+// Upright player with seeking and a full lyrics view; the beach scene remains visible behind its controls.
 // Motion: everything runs on the UI thread from one clock. It stops while the player is closed or moving and with
 // Reduce Motion on, and slows while the song is paused.
 import React, { useEffect, useMemo, useState } from 'react';
@@ -22,11 +21,13 @@ import { Tap } from '../components/Tap';
 import { Slider } from '../components/Slider';
 import { SmartImage } from '../components/Cover';
 import { QueueSheet } from '../components/QueueSheet';
+import { LyricsView } from '../components/LyricsView';
+import { Modal } from '../components/kit/Modal';
 import { CloseZone, usePlayerTransition } from '../components/PlayerTransition';
 import { useSoundSheet } from '../components/SoundSheet';
 import { useScreenSize } from '../components/ScreenSize';
 import { getLiveRate, useFxMode, useFxSpeed, useReverb } from '../player/fxEngine';
-import { playClock, usePlayerPick } from '../player/PlayerProvider';
+import { playClock, usePlayerPick, useProgress } from '../player/PlayerProvider';
 import { audio, musicSupported } from '../music/lazy';
 import { useLyrics } from '../music/lyrics';
 import { useCoverTint } from '../theme/coverTint';
@@ -133,6 +134,40 @@ function usePoses(time: SharedValue<number>, paths: SkPath[], seconds: number, e
   return usePathInterpolation(p, input, paths);
 }
 
+// Keep progress updates inside the small seek control instead of redrawing the animated beach.
+const formatTime = (value: number) => {
+  const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+const BeachProgress = React.memo(function BeachProgress({ duration, seekTo, idle }: { duration: number; seekTo: (seconds: number) => void; idle: boolean }) {
+  const t = useT();
+  const progress = useProgress();
+  const [held, setHeld] = useState<number | null>(null);
+  const known = !idle && Number.isFinite(duration) && duration > 0;
+  const now = held !== null && known ? held * duration : Math.max(0, Math.min(known ? duration : 0, progress));
+  const commit = (value: number) => {
+    setHeld(null);
+    if (known) seekTo(Math.max(0, Math.min(1, value)) * duration);
+  };
+  return (
+    <View accessible onTouchCancel={() => setHeld(null)} accessibilityRole="adjustable" accessibilityLabel={t('player.seek')} accessibilityState={{ disabled: !known }}
+      accessibilityValue={{ min: 0, max: known ? Math.floor(duration) : 0, now: Math.floor(now), text: `${formatTime(now)} / ${formatTime(duration)}` }}
+      accessibilityActions={known ? [{ name: 'increment' }, { name: 'decrement' }] : []}
+      onAccessibilityAction={(event) => {
+        if (!known) return;
+        const step = event.nativeEvent.actionName === 'increment' ? 10 : -10;
+        seekTo(Math.max(0, Math.min(duration, now + step)));
+      }}>
+      <View pointerEvents={known ? 'auto' : 'none'} style={{ height: 32, justifyContent: 'center', opacity: known ? 1 : 0.5 }}>
+        <Slider value={known ? now / duration : 0} onChange={setHeld} onCommit={commit} thickness={5} fill={FOAM} track="rgba(255,255,255,0.3)" plain />
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={styles.time}>{formatTime(now)}</Text><Text style={styles.time}>{formatTime(duration)}</Text>
+      </View>
+    </View>
+  );
+});
+
 export function BeachNowPlaying({
   onClose, queueIcon, shuffleIcon, repeatIcon,
 }: {
@@ -154,21 +189,21 @@ export function BeachNowPlaying({
   const fxOn = fxMode !== 'off' || fxSpeed !== 1 || reverb.on;
   const tint = useCoverTint();
   const hand = useFontsReady();
-  const { track, isPlaying, duration, loading, togglePlay, next, prev, shuffle, repeat, toggleShuffle, cycleRepeat, liked, toggleLike } = usePlayerPick(
-    'track', 'isPlaying', 'duration', 'loading', 'togglePlay', 'next', 'prev', 'shuffle', 'repeat', 'toggleShuffle', 'cycleRepeat', 'liked', 'toggleLike'
+  const { track, isPlaying, duration, loading, togglePlay, next, prev, seekTo, shuffle, repeat, toggleShuffle, cycleRepeat, liked, toggleLike } = usePlayerPick(
+    'track', 'isPlaying', 'duration', 'loading', 'togglePlay', 'next', 'prev', 'seekTo', 'shuffle', 'repeat', 'toggleShuffle', 'cycleRepeat', 'liked', 'toggleLike'
   );
   const idle = track.id === 'none';
   const title = idle ? t('np.idleTitle') : track.title;
   const artist = idle ? t('np.idleArtist') : track.artist;
   const isLiked = liked.has(track.id);
   const [queueOpen, setQueueOpen] = useState(false);
+  const [lyricsOpen, setLyricsOpen] = useState(false);
   const lyr = useLyrics(track, stage.active, duration);
-  void onClose;
 
   const W = win.width;
   const H = win.height;
   const shore = useMemo(() => shoreOf(W, H), [W, H]);
-  const topBand = insets.top + 60; // the sand at the top: room for the song's name under the status bar
+  const topBand = insets.top + 78; // space for the gesture handle and the title in the sand
   const scene = useMemo(() => buildBeach(W, H, topBand), [W, H, topBand]);
 
   // ---- the sea's colours, all shades of the cover's accent
@@ -212,10 +247,10 @@ export function BeachNowPlaying({
 
   // ---- the song's name in the sand
   const font = useFont(require('../../assets/fonts/ZyxHand.ttf'), 30);
-  const name = useMemo(() => (font ? sandTitle(font, title, W / 2, insets.top + 44, W - 72) : null), [font, title, W, insets.top]);
+  const name = useMemo(() => (font ? sandTitle(font, title, W / 2, insets.top + 65, W - 72) : null), [font, title, W, insets.top]);
 
   // ---- the lyric: the line being sung, and the two after it
-  const lines = lyr.status === 'done' && lyr.lyrics?.synced ? lyr.lyrics.lines : null;
+  const lines = lyr.status === 'done' && lyr.lyrics?.synced && lyr.lyrics.lines.length ? lyr.lyrics.lines : null;
   const [at, setAt] = useState(-1);
   useEffect(() => {
     if (!lines || !stage.active) return;
@@ -415,12 +450,20 @@ export function BeachNowPlaying({
 
       {/* pull down anywhere over the picture to close */}
       <CloseZone>
-        <View collapsable={false} accessible accessibilityRole="header" accessibilityLabel={title} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: colTop - 8 }} />
+        <View collapsable={false} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: Math.max(0, colTop - 8) }}>
+          <Tap kind="row" radius={20} onPress={onClose} accessibilityLabel={t('common.close')} style={{ position: 'absolute', alignSelf: 'center', top: insets.top - 4, width: 80, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(89,69,46,0.7)' }} />
+          </Tap>
+        </View>
       </CloseZone>
+      {!name && <Text numberOfLines={1} style={{ position: 'absolute', left: 36, right: 36, top: insets.top + 39, color: '#59452E', fontSize: 18, fontWeight: '700', textAlign: 'center' }}>{title}</Text>}
+      <View style={{ position: 'absolute', left: lyLeft, top: colTop + 76, width: lyW }}>
+        <BeachProgress key={track.id} duration={duration} seekTo={seekTo} idle={idle} />
+      </View>
 
-      {/* the lyric */}
+      {/* The animated synced lines remain on the foam. Plain or unavailable lyrics get a clear fallback. */}
       {!!lines && (
-        <View pointerEvents="none" style={{ position: 'absolute', left: lyLeft, top: lyTop, width: lyW }}>
+        <View pointerEvents="none" style={{ position: 'absolute', left: lyLeft, top: lyTop, width: lyW, height: Math.max(60, pillTop - lyTop - 46), overflow: 'hidden' }}>
           <Animated.View style={[{ alignSelf: 'flex-start', marginBottom: 30 }, curStyle]}>
             <Text
               style={[styles.cur, hand && styles.hand, { color: sea.deep }]}
@@ -436,6 +479,12 @@ export function BeachNowPlaying({
           </Animated.View>
           {!!next1 && <Row key={`a${shown}`} text={next1} dim={false} hand={hand} time={time} lift={lift} ox={lyLeft} oy={lyTop} toX={shore.toX} toY={shore.toY} />}
           {!!next2 && !tall && <Row key={`b${shown}`} text={next2} dim hand={hand} time={time} lift={lift} ox={lyLeft} oy={lyTop} toX={shore.toX} toY={shore.toY} />}
+        </View>
+      )}
+
+      {!lines && !idle && (
+        <View style={{ position: 'absolute', left: lyLeft, top: lyTop, width: lyW, height: Math.max(60, pillTop - lyTop - 46) }}>
+          <LyricsView status={lyr.status} lyrics={lyr.lyrics} onSeek={seekTo} scale={0.65} fade={false} />
         </View>
       )}
 
@@ -456,13 +505,17 @@ export function BeachNowPlaying({
         <Ionicons name="volume-low" size={18} color="rgba(255,255,255,0.8)" style={{ marginTop: 8 }} />
       </View>
 
-      {/* the artist, then one pill: like, audio mode, queue */}
+      {/* the artist, then one pill: like, lyrics, audio mode, queue */}
       <Text numberOfLines={1} style={[styles.artist, hand && styles.hand, { top: pillTop - 30 }]}>
         {artist}
       </Text>
-      <View style={[styles.pill, { top: pillTop, left: (W - 168) / 2 }]}>
+      <View style={[styles.pill, { top: pillTop, left: (W - 224) / 2 }]}>
         <Tap kind="row" radius={22} haptic="light" onPress={() => !idle && toggleLike(track.id)} accessibilityLabel="Like" accessibilityState={{ selected: isLiked }} style={styles.pillBtn}>
           <Ionicons name={isLiked ? 'heart' : 'heart-outline'} size={22} color="#FFFFFF" />
+        </Tap>
+        <View style={styles.rule} />
+        <Tap kind="row" radius={22} disabled={idle} onPress={() => setLyricsOpen(true)} accessibilityLabel={t('player.openLyrics')} style={[styles.pillBtn, idle && { opacity: 0.4 }]}>
+          <Ionicons name="chatbox-ellipses-outline" size={21} color="#FFFFFF" />
         </Tap>
         <View style={styles.rule} />
         <Tap kind="row" radius={22} onPress={pickFx} accessibilityLabel={t('fx.title')} style={styles.pillBtn}>
@@ -473,6 +526,17 @@ export function BeachNowPlaying({
           {queueIcon('#FFFFFF')}
         </Tap>
       </View>
+      <Modal name="beachLyrics" visible={lyricsOpen} animationType="slide" onRequestClose={() => setLyricsOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: sea.deep, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8, paddingHorizontal: 20 }}>
+          <View style={{ height: 72, alignItems: 'center' }}>
+            <Tap kind="row" radius={20} onPress={() => setLyricsOpen(false)} accessibilityLabel={t('common.close')} style={{ width: 80, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.75)' }} />
+            </Tap>
+            <Text numberOfLines={1} style={{ alignSelf: 'stretch', color: '#FFFFFF', fontSize: 18, fontWeight: '700', textAlign: 'center' }}>{title}</Text>
+          </View>
+          <View style={{ flex: 1 }}><LyricsView status={lyr.status} lyrics={lyr.lyrics} onSeek={seekTo} /></View>
+        </View>
+      </Modal>
       <QueueSheet visible={queueOpen} onClose={() => setQueueOpen(false)} />
     </View>
   );
@@ -487,8 +551,9 @@ const styles = StyleSheet.create({
   dim: { color: 'rgba(255,255,255,0.32)' },
   btn: { width: 52, height: 52, borderRadius: 18, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)' },
   play: { width: 52, height: 68, borderRadius: 22, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+  time: { color: 'rgba(255,255,255,0.85)', fontSize: 11, fontVariant: ['tabular-nums'] },
   artist: { position: 'absolute', left: 40, right: 40, textAlign: 'center', color: 'rgba(255,255,255,0.78)', fontSize: 16, lineHeight: 22 },
-  pill: { position: 'absolute', width: 168, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.16)' },
+  pill: { position: 'absolute', width: 224, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.16)' },
   pillBtn: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' },
   rule: { width: StyleSheet.hairlineWidth * 2, height: 20, backgroundColor: 'rgba(255,255,255,0.28)' },
 });

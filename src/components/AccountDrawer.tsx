@@ -264,10 +264,9 @@ export function AccountDrawer() {
 
   const styleName = style === 'haze' ? t('studio.kind.default') : style === 'glass' ? 'In development' : style === 'pop' ? 'Pop' : style === 'dot' ? 'Dot' : toon ? 'Cartoon' : style === 'minimal' ? t('settings.playerMinimal') : 'Material';
   const meEl = (
-    <View style={styles.me}>
-      <Tap kind="card" radius={30} onPress={go(() => requestTab('library'))} accessibilityLabel={profile.name}>
-        {/* avatar frames are hidden in Dot and Material (11/12) */}
-        <RingAvatar size={small ? 52 : 58} ring={streak.border} frame={dot || mat ? null : frame} animated uri={profile.avatar} color={profile.avatarColor} initial={profile.name.slice(0, 1).toUpperCase()} />
+    <View style={[styles.me, frame && { minHeight: 90 }]}>
+      <Tap kind="card" radius={30} onPress={go(() => requestTab('library'))} accessibilityLabel={profile.name} style={frame ? { marginHorizontal: 10 } : undefined}>
+        <RingAvatar size={small ? 52 : 58} ring={streak.border} frame={frame} animated uri={profile.avatar} color={profile.avatarColor} initial={profile.name.slice(0, 1).toUpperCase()} />
       </Tap>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text numberOfLines={1} style={{ color: text, fontSize: 20, fontWeight: '700' }}>

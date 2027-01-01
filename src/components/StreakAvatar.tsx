@@ -33,7 +33,7 @@ export const BORDER_COLORS: Record<BorderId, string[]> = {
 export function RingAvatar({ size, ring, uri, color, initial, frame, animated }: { size: number; ring: BorderId | null; uri?: string; color: string; initial: string; frame?: FrameId | null; animated?: boolean /* run the frame's effects */ }) {
   const { theme } = useTheme();
   // with an avatar frame (data/frames.ts) the picture fills the circle and the frame's own ring replaces the border
-  if (frame) {
+  if (frame && !ring) {
     return (
       <View style={{ width: size, height: size }}>
         <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: mono(color), overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
@@ -56,6 +56,7 @@ export function RingAvatar({ size, ring, uri, color, initial, frame, animated }:
       <View style={{ width: inner, height: inner, borderRadius: inner / 2, backgroundColor: mono(color), overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
         {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} /> : <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: inner * 0.42 }}>{initial}</Text>}
       </View>
+      {frame && <AvatarFrame id={frame} size={size} animated={animated} />}
     </View>
   );
 }

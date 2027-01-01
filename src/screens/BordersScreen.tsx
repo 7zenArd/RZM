@@ -17,7 +17,8 @@ import { Alex } from '../components/Alex';
 import { RingAvatar } from '../components/StreakAvatar';
 import { useProfile } from '../data/profile';
 import { BORDERS, spendFreeze, useStreak, wearBorder } from '../data/streak';
-import { FRAMES_ON, isPremiumFrame, ownedFrames, useFrame, wearFrame } from '../data/frames';
+import { isPremiumFrame, ownedFrames, useFrame, wearFrame } from '../data/frames';
+import { useLabAccess } from '../data/variant';
 
 export function BordersScreen() {
   const { theme } = useTheme();
@@ -28,6 +29,7 @@ export function BordersScreen() {
   const s = useStreak();
   const profile = useProfile();
   const frame = useFrame();
+  const lab = useLabAccess();
   const { text, textSecondary, accent, onAccent } = theme.colors;
   const dark = theme.colors.glassTint === 'dark';
   const initial = profile.name.slice(0, 1).toUpperCase();
@@ -96,11 +98,11 @@ export function BordersScreen() {
       <Text style={{ color: textSecondary, fontSize: 12, marginTop: 14, textAlign: 'center' }}>{t('streak.localNote')}</Text>
 
       {/* Avatar frames: four free ones, and premium sets (bought later; open to everyone on the test builds) */}
-      {FRAMES_ON && (
+      {lab && (
       <>
           <Text style={[styles.section, { color: text }]}>{t('frame.title')}</Text>
           <View style={styles.grid}>
-            {[null, ...ownedFrames()].map((id) => {
+            {[null, ...ownedFrames(lab)].map((id) => {
               const on = frame === id;
               return (
                 <Tap key={id ?? 'none'} kind="button" radius={20} onPress={() => wearFrame(id)} accessibilityState={{ selected: on }} style={[...card, styles.frameTile, on && { borderColor: accent, borderWidth: 2 }]}>

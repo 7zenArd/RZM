@@ -1,8 +1,8 @@
 import { skinMode, mono } from '../theme/skin';
 import { useEntered } from '../nav/SwipeBack';
 import { SplitPane } from '../components/SplitPane';
-import { PLAYER_LOOKS, lookOf } from '../player/looks';
-import { IS_LAB } from '../data/variant';
+import { getPlayerLooks, lookOf } from '../player/looks';
+import { useLabAccess } from '../data/variant';
 import { useScreenSize } from '../components/ScreenSize';
 import { GlassScroll } from '../components/glass/scrollContext';
 import { checkNameTag, SESSION_EXPIRED, syncProfile, updateProfile, useProfile, useProfileSyncError } from '../data/profile';
@@ -36,6 +36,8 @@ import { Tap } from '../components/Tap';
 import { Ionicons } from '@expo/vector-icons';
 import { LookTiles, ProfileHero } from '../components/SettingsLook';
 import { useStreak } from '../data/streak';
+import { useFrame as useAvatarFrame } from '../data/frames';
+import { RingAvatar } from '../components/StreakAvatar';
 import { onTabShown, requestTab } from '../nav/homeEvents';
 import { popMode } from '../theme/pop';
 
@@ -105,6 +107,8 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
   const pad = useContentInsets();
   const { width: winW } = useScreenSize(); // sideways: the page's width, for the fixed left column (10/12)
   const session = useSession();
+  const lab = useLabAccess();
+  const playerLooks = getPlayerLooks(lab);
   const backupStatus = useBackupStatus();
   const profile = useProfile();
   const [editOpen, setEditOpen] = React.useState(false);
@@ -143,7 +147,13 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
   const confirmReset = () =>
     sheet.openConfirm({ title: t('settings.reset'), sub: t('settings.resetConfirm'), ok: t('popup.resetOk'), danger: true, onOk: resetTheme });
 
-  const avatar = profile.avatar ? (
+  const streak = useStreak();
+  const frame = useAvatarFrame();
+  const avatar = streak.border || frame ? (
+    <View style={{ width: frame ? 78 : 56, height: frame ? 78 : 56, alignItems: 'center', justifyContent: 'center' }}>
+      <RingAvatar size={56} ring={streak.border} frame={frame} animated uri={profile.avatar} color={profile.avatarColor} initial={(profile.name || '?').slice(0, 1).toUpperCase()} />
+    </View>
+  ) : profile.avatar ? (
     <Image source={{ uri: profile.avatar }} style={styles.avatar} />
   ) : (
     <View style={[styles.avatar, { backgroundColor: mono(profile.avatarColor), alignItems: 'center', justifyContent: 'center' }]}>
@@ -151,10 +161,8 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
     </View>
   );
 
-
-  // 1. Profile at the top (design B, 10/12): avatar, name, #tag and the listening streak; Edit profile on the right.
-  // Tapping the avatar or name opens my profile (Library tab), like the old account card did.
-  const streak = useStreak();
+  // 1. Profile at the top: avatar, name, streak and Edit profile.
+  // Tapping the avatar or name opens my profile in Library.
   const heroName = profile.name || (session?.mode === 'account' ? session.username : t('settings.guestMode'));
   const heroSub = [session?.mode === 'account' ? `#${profile.tag}` : t('settings.guestMode'), streak.current > 0 ? t('settings.streakDays', { n: streak.current }) : '']
     .filter(Boolean)
@@ -198,7 +206,7 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
       )}
       <LookTiles
         onTheme={() => push({ type: 'themeStudio' })}
-        onPlayer={() => setPlayerLook(PLAYER_LOOKS[(PLAYER_LOOKS.indexOf(lookOf(theme.player.look)) + 1) % PLAYER_LOOKS.length])}
+        onPlayer={() => setPlayerLook(playerLooks[(playerLooks.indexOf(lookOf(theme.player.look, lab)) + 1) % playerLooks.length])}
         onDock={() => push({ type: 'dock' })}
       />
       {/* Language names are always written in their own language, so everyone can find theirs */}
@@ -254,13 +262,13 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
     <Group label={t('settings.group.help')} color={GROUP_COLORS.pink}>
       {/* 12/12 (Tyson): the Log and the Audio log show only in RZM Lab (the closed beta); the stable app reports errors
           by itself (Sentry), so these two rows are not offered there */}
-      {IS_LAB && <Row first left={<IconTile name="document-text" />} title={t('settings.log')} hint={t('settings.logHint')} onPress={() => push({ type: 'log' })} right={<Chevron />} />}
+      {lab && <Row first left={<IconTile name="document-text" />} title={t('settings.log')} hint={t('settings.logHint')} onPress={() => push({ type: 'log' })} right={<Chevron />} />}
       {/* Audio mode's log: shares the 8D / speed engine log */}
-      {IS_LAB && <Row left={<IconTile name="pulse" />} title={t('am.logTitle')} onPress={() => Share.share({ message: fxLogText() || '(empty)' }).catch(() => {})} right={<Ionicons name="share-outline" size={18} color={textSecondary} />} />}
+      {lab && <Row left={<IconTile name="pulse" />} title={t('am.logTitle')} onPress={() => Share.share({ message: fxLogText() || '(empty)' }).catch(() => {})} right={<Ionicons name="share-outline" size={18} color={textSecondary} />} />}
       {/* Only the admin account sees this (the server also refuses everyone else) */}
-      {isAdmin && <Row first={!IS_LAB} left={<IconTile name="shield-checkmark" />} title="Admin" hint="Devices, health, logs" onPress={() => push({ type: 'admin' })} right={<Chevron />} />}
+      {isAdmin && <Row first={!lab} left={<IconTile name="shield-checkmark" />} title="Admin" hint="Devices, health, logs" onPress={() => push({ type: 'admin' })} right={<Chevron />} />}
       {/* Tap to share / copy it (handy when reporting a bug) */}
-      <Row first={!IS_LAB && !isAdmin} left={<IconTile name="information-circle" />} title={t('settings.version')} hint={versionText || '…'} onPress={() => versionText && Share.share({ message: `RZM ${versionText}` }).catch(() => {})} />
+      <Row first={!lab && !isAdmin} left={<IconTile name="information-circle" />} title={t('settings.version')} hint={versionText || '…'} onPress={() => versionText && Share.share({ message: `RZM ${versionText}` }).catch(() => {})} />
       <Row left={<IconTile name="code-slash" />} title="Developed by Nataa" />
     </Group>
   );

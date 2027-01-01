@@ -21,20 +21,22 @@ import { useFrame as useScreen } from '../components/layout';
 import { GlassFill, glassShadow } from '../components/Glass';
 import { Tap } from '../components/Tap';
 import { RingAvatar } from '../components/StreakAvatar';
-import { AvatarFrame } from '../components/AvatarFrame';
 import { CoverCropper } from '../components/CoverCropper';
 import { CenterMenu } from '../components/CenterMenu';
 import { holdPortrait, releasePortrait } from '../data/images';
 import { changeUsername, cleanUsername, currentAccount, USERNAME_RE } from '../data/auth';
 import { checkNameTag, pickProfileImage, removeProfileImage, saveCroppedCover, updateProfile, useProfile, type ImageSlot, type PickedImage } from '../data/profile';
 import { BORDERS, useStreak, wearBorder } from '../data/streak';
-import { useFrame } from '../data/frames';
+import { useFrame, ownedFrames, wearFrame } from '../data/frames';
+import { useLabAccess } from '../data/variant';
 
 const NAME_MAX = 24;
 const TAG_MAX = 20;
 const COVER_H = 520; // the cover's crop shape, as in Library
 const cleanTag = (v: string) => v.replace(/[^a-zA-Z0-9_À-ɏḀ-ỿ]/g, '').slice(0, TAG_MAX);
 
+const AVATAR_SIZE = 112;
+const AVATAR_LEFT = 40;
 const COVER2_H = 150; // Library's new header (20/12)
 export function EditProfileScreen() {
   const { theme } = useTheme();
@@ -46,6 +48,7 @@ export function EditProfileScreen() {
   const profile = useProfile();
   const streak = useStreak();
   const frame = useFrame();
+  const lab = useLabAccess();
   const { text, textSecondary, accent, onAccent } = theme.colors;
   const dark = theme.colors.glassTint === 'dark';
   const initial = profile.name.slice(0, 1).toUpperCase();
@@ -133,23 +136,14 @@ export function EditProfileScreen() {
             <GlassFill radius={20} solid={0.5} slab />
             <Ionicons name="camera-outline" size={19} color={text} />
           </View>
-          <Tap kind="button" radius={48} onPress={() => setMenu('avatar')} accessibilityLabel={t('profile.addAvatar')} style={{ position: 'absolute', left: 24, top: COVER2_H - 62, width: 96, height: 96 }}>
-            <View style={[styles.avatar, { backgroundColor: mono(profile.avatarColor) }, popMode.on && { borderColor: popMode.ink }, frame ? { borderWidth: 0 } : null]}>
-              <View style={[StyleSheet.absoluteFill, { borderRadius: 48, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }]}>
-                {profile.avatar ? <Image source={{ uri: profile.avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : <Text style={{ color: '#FFFFFF', fontSize: 36, fontWeight: '800' }}>{initial}</Text>}
-              </View>
-              {frame && (
-                <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: 96, height: 96 }}>
-                  <AvatarFrame id={frame} size={96} animated />
-                </View>
-              )}
-            </View>
+          <Tap kind="button" radius={AVATAR_SIZE / 2} onPress={() => setMenu('avatar')} accessibilityLabel={t('profile.addAvatar')} style={{ position: 'absolute', left: AVATAR_LEFT, top: COVER2_H - 70, width: AVATAR_SIZE, height: AVATAR_SIZE }}>
+            <RingAvatar size={AVATAR_SIZE} ring={streak.border} frame={frame} animated uri={profile.avatar} color={profile.avatarColor} initial={initial} />
           </Tap>
-          <View pointerEvents="none" style={[styles.cam, { left: 24 + 64, top: COVER2_H - 62 + 64, width: 34, height: 34, borderRadius: 17 }]}>
+          <View pointerEvents="none" style={[styles.cam, { left: AVATAR_LEFT + AVATAR_SIZE - 32, top: COVER2_H - 70 + AVATAR_SIZE - 32, width: 34, height: 34, borderRadius: 17 }]}>
             <GlassFill radius={17} solid={0.5} slab />
             <Ionicons name="camera-outline" size={16} color={text} />
           </View>
-          <View style={{ minHeight: 44, marginTop: 8, paddingLeft: 24 + 96 + 12, justifyContent: 'center' }}>
+          <View style={{ minHeight: 52, marginTop: 8, paddingLeft: AVATAR_LEFT + AVATAR_SIZE + 12, justifyContent: 'center' }}>
             <Text numberOfLines={1} style={{ color: text, fontSize: 20, fontWeight: '800' }}>
               {n || profile.name} <Text style={{ color: textSecondary, fontSize: 20, fontWeight: '800' }}>#{tag || profile.tag}</Text>
             </Text>
@@ -158,7 +152,7 @@ export function EditProfileScreen() {
         </View>
 
         {/* one glass block holds every text field */}
-        <View style={[styles.group, skinMode.id === 'cartoon' && { marginTop: 26, paddingTop: 12 }]}>
+        <View style={[styles.group, frame && { marginTop: 36 }, skinMode.id === 'cartoon' && { marginTop: frame ? 36 : 26, paddingTop: 12 }]}>
           <GlassFill radius={22} solid={0.5} slab />
           <View style={{ flexDirection: 'row' }}>
             <View style={[styles.cell, { flex: 1 }]}>
@@ -217,12 +211,27 @@ export function EditProfileScreen() {
             );
           })}
         </ScrollView>
+        {lab && <>
+          <Text style={{ color: text, fontSize: 17, fontWeight: '800', marginTop: 24, marginBottom: 12, marginHorizontal: 4 }}>{t('frame.title')}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 4, gap: 8 }}>
+            {[null, ...ownedFrames(lab)].map((id) => {
+              const on = frame === id;
+              return <Tap key={id ?? 'none'} kind="button" radius={16} onPress={() => wearFrame(id)} accessibilityLabel={id ? t(`frame.${id}` as StringKey) : t('alex.acc.none')} accessibilityState={{ selected: on }} style={{ width: 112, alignItems: 'center' }}>
+                <View style={{ width: 112, height: 112, alignItems: 'center', justifyContent: 'center' }}>
+                  <RingAvatar size={56} ring={null} frame={id} uri={profile.avatar} color={profile.avatarColor} initial={initial} />
+                  {on && check}
+                </View>
+                <Text numberOfLines={2} style={[styles.cap, { color: on ? text : textSecondary, fontWeight: on ? '700' : '500', textAlign: 'center', maxWidth: 108 }]}>{id ? t(`frame.${id}` as StringKey) : t('alex.acc.none')}</Text>
+              </Tap>;
+            })}
+          </ScrollView>
+        </>}
       </ScrollView>
 
       <CenterMenu
         visible={!!menu}
         title={t(menu === 'avatar' ? 'profile.addAvatar' : 'profile.addCover')}
-        me={{ cover: profile.cover, wall: profile.wallColor, avatar: profile.avatar, name: profile.name, color: profile.avatarColor, big: true, noFace: menu === 'cover' }}
+        me={{ cover: profile.cover, wall: profile.wallColor, avatar: profile.avatar, name: profile.name, color: profile.avatarColor, ring: streak.border, frame, big: true, noFace: menu === 'cover' }}
         onClose={() => setMenu(null)}
         items={[
           // removing a picture lives in the same menu now that the trash tiles are gone
@@ -258,7 +267,6 @@ const styles = StyleSheet.create({
   circle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   save: { height: 40, paddingHorizontal: 20, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   cam: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 96, height: 96, borderRadius: 48, borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)' },
   group: { marginTop: 16, borderRadius: 22, borderCurve: 'continuous' },
   cell: { minHeight: 64, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 10 },
   cellTop: { flexDirection: 'row', justifyContent: 'space-between' },

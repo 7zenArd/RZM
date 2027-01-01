@@ -4,11 +4,14 @@ import React from 'react';
 import { View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { mono } from '../theme/skin';
+import { RingAvatar } from './StreakAvatar';
+import type { BorderId } from '../data/streak';
+import type { FrameId } from '../data/frames';
 import { PopButtons, PopFace, PopHero, PopRow, PopTitle, PopupSheet, usePopLook } from './kit/Popup';
 
 export type CenterItem = { label: string; run: () => void; destructive?: boolean };
 // cover: the user's cover picture (or its colour) with their avatar on it. big: the avatar itself is the subject
-type Me = { cover?: string | null; wall?: string; avatar?: string | null; name: string; color?: string; big?: boolean; noFace?: boolean };
+type Me = { cover?: string | null; wall?: string; avatar?: string | null; name: string; color?: string; big?: boolean; noFace?: boolean; ring?: BorderId | null; frame?: FrameId | null };
 
 export function CenterMenu({ visible, title, sub, items, me, buttons, onClose }: { visible: boolean; title: string; sub?: string; items: CenterItem[]; me?: Me; buttons?: [CenterItem, CenterItem]; onClose: () => void }) {
   const look = usePopLook();
@@ -26,10 +29,12 @@ export function CenterMenu({ visible, title, sub, items, me, buttons, onClose }:
               <LinearGradient colors={[`${look.sheet}00`, look.sheet]} style={{ position: 'absolute', left: 0, right: 0, bottom: -1, height: h * 0.7 }} />
             </View>
           )}
-          {me.noFace ? null : <View style={{ alignItems: 'center', marginTop: me.big ? -84 : -62 }}><PopFace uri={me.avatar ?? undefined} name={me.name} color={me.color} size={size} /></View>}
+          {me.noFace ? null : <View style={{ alignItems: 'center', marginTop: me.big ? -84 : -62 }}>
+            {me.ring || me.frame ? <RingAvatar size={size} ring={me.ring ?? null} frame={me.frame} animated uri={me.avatar ?? undefined} color={me.color ?? look.fill} initial={me.name.slice(0, 1).toUpperCase()} /> : <PopFace uri={me.avatar ?? undefined} name={me.name} color={me.color} size={size} />}
+          </View>}
         </>
       ) : null}
-      <PopTitle look={look} title={title} sub={sub} style={{ paddingTop: me?.noFace ? 0 : me ? 14 : 34, marginTop: me?.noFace ? -14 : 0 }} />
+      <PopTitle look={look} title={title} sub={sub} style={{ paddingTop: me?.noFace ? 0 : me?.frame ? Math.round(size * 0.45) : me ? 14 : 34, marginTop: me?.noFace ? -14 : 0 }} />
     </View>
   );
   return (

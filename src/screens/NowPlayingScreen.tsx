@@ -44,7 +44,8 @@ import { BeachNowPlaying } from './BeachPlayer';
 import { FrameNowPlaying } from './FramePlayer';
 import { MinimalNowPlaying } from './MinimalPlayer';
 import { FireplaceNowPlaying } from './FireplacePlayer';
-import { LOOK_NAME, PLAYER_LOOKS, lookOf, turns } from '../player/looks';
+import { LOOK_NAME, getPlayerLooks, lookOf, turns } from '../player/looks';
+import { useLabAccess } from '../data/variant';
 import { keepUpright, letTurn } from '../nav/upright';
 import type { PlayerLook } from '../theme/types';
 import { useVinylFlags } from '../debug/vinylFlags';
@@ -386,7 +387,8 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
   const queueOpen = useQueueOpen(); // holding a song in the queue reorders it: no picker then
   const sheetOpen = useSheetOpen();
   const upright = win.height > win.width;
-  const picked = lookOf(theme.player.look);
+  const lab = useLabAccess();
+  const picked = lookOf(theme.player.look, lab);
   // A look with no sideways layout keeps the phone upright while the player is open (Tyson 23/12)
   const stand = stage.active && !turns(picked);
   useEffect(() => {
@@ -406,7 +408,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
     const id = setTimeout(() => setStuck(true), 1200);
     return () => clearTimeout(id);
   }, [turning]);
-  const looks = useMemo<Look[]>(() => PLAYER_LOOKS.filter((l) => upright || turns(l)), [upright]);
+  const looks = useMemo<Look[]>(() => getPlayerLooks(lab).filter((l) => upright || turns(l)), [upright, lab]);
   const sel = Math.max(0, looks.indexOf(picked));
   const [picking, setPicking] = useState(false);
   const [mid, setMid] = useState(sel); // the card in the middle (its name, the dots)
@@ -452,7 +454,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
     zoom.value = 0;
     drag.value = 0;
     setPicking(false);
-  }, [upright, stage.active]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [upright, stage.active, lab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = useCallback(() => {
     page.value = sel;
