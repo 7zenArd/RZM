@@ -1,173 +1,128 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, BackHandler, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './T';
-import { BlurView } from './kit/Blur';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PopButtons, PopTitle, PopupSheet, usePopLook } from './kit/Popup';
 import { useTheme } from '../theme/ThemeProvider';
-import { FrostFill } from './kit/FrostFill';
-import { popupFill } from './kit/popupFill';
 import { useT } from '../i18n';
-import { Tap } from './Tap';
-import { useContentInsets } from './FloatingDock';
 import { RingAvatar } from './StreakAvatar';
 import { useProfile } from '../data/profile';
 import { useStreak } from '../data/streak';
 import { useFrame } from '../data/frames';
+import { GlassFill } from './Glass';
+import { skinMode } from '../theme/skin';
 
-const USE_NATIVE = Platform.OS !== 'web';
 const NAME_MAX = 30;
 const TAG_MAX = 20;
 
-// Hashtag chỉ gồm chữ, số và dấu gạch dưới (bỏ dấu #, khoảng trắng, ký tự lạ người dùng gõ vào)
-// (liệt kê thẳng dải chữ có dấu thay vì \p{L}, vì không chắc bộ máy JS của app hỗ trợ)
+// Keep the existing name/tag validation rules when editing from either entry point.
 const cleanTag = (v: string) => v.replace(/[^a-zA-Z0-9_\u00C0-\u024F\u1E00-\u1EFF]/g, '').slice(0, TAG_MAX);
 
-// Popup sửa tên và hashtag: nảy lên từ dưới, nền phía sau mờ nhẹ.
-// Hai ô đặt cạnh nhau, điền sẵn giá trị hiện tại; chữ gợi ý "Username" / "Hashtag" chỉ hiện khi ô trống.
-export function ProfileEditSheet({
-  visible,
-  name,
-  tag,
-  onClose,
-  onSave,
-}: {
+type ProfileEditProps = {
   visible: boolean;
   name: string;
   tag: string;
   onClose: () => void;
   onSave: (name: string, tag: string) => void;
-}) {
+};
+
+export function ProfileEditSheet({ visible, ...props }: ProfileEditProps) {
+  if (!visible) return null;
+  return <ProfileEditForm key={`${props.name}\u0000${props.tag}`} {...props} />;
+}
+
+function ProfileEditForm({ name, tag, onClose, onSave }: Omit<ProfileEditProps, 'visible'>) {
   const { theme } = useTheme();
   const t = useT();
-  const insets = useSafeAreaInsets();
-  const dockInsets = useContentInsets();
+  const look = usePopLook();
   const profile = useProfile();
   const streak = useStreak();
   const frame = useFrame();
-  const { text, textSecondary, accent, border, skeleton, onAccent, glassTint } = theme.colors;
-
   const [nameV, setNameV] = useState(name);
   const [tagV, setTagV] = useState(tag);
-  const [mounted, setMounted] = useState(visible);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+
   useEffect(() => {
-    const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
-    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
-    return () => { showSub.remove(); hideSub.remove(); };
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => { show.remove(); hide.remove(); Keyboard.dismiss(); };
   }, []);
-  useEffect(() => {
-    if (!visible || Platform.OS !== 'android') return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
-    return () => sub.remove();
-  }, [visible, onClose]);
 
-  // Mỗi lần mở: điền lại giá trị đang có
-  useEffect(() => {
-    if (visible) {
-      setNameV(name);
-      setTagV(tag);
-    }
-  }, [visible, name, tag]);
-
-  // 0 = ẩn dưới đáy, 1 = hiện. Mở: lò xo nảy nhẹ. Đóng: trượt xuống.
-  const show = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (visible) {
-      setMounted(true);
-      show.setValue(0);
-      Animated.spring(show, { toValue: 1, friction: 7, tension: 70, overshootClamping: true, useNativeDriver: USE_NATIVE }).start();
-    } else if (mounted) {
-      Keyboard.dismiss();
-      Animated.timing(show, { toValue: 0, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE }).start(({ finished }) => {
-        if (finished) setMounted(false);
-      });
-    }
-  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const n = nameV.trim();
-  const canSave = n.length > 0 && tagV.length > 0 && (n !== name || tagV !== tag);
+  const trimmedName = nameV.trim();
+  const canSave = trimmedName.length > 0 && tagV.length > 0 && (trimmedName !== name || tagV !== tag);
   const save = () => {
-    if (!canSave) return;
-    onSave(n, tagV);
+    if (canSave) onSave(trimmedName, tagV);
   };
 
-  if (!mounted) return null;
-
-  const translateY = show.interpolate({ inputRange: [0, 1], outputRange: [420, 0] });
-
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents={visible ? 'box-none' : 'none'}>
-      {/* Nền mờ nhẹ, bấm ra ngoài để đóng */}
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: show }]}>
-        <BlurView intensity={25} tint={glassTint} style={StyleSheet.absoluteFill} />
-        <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.25)' }]} onPress={onClose} />
-      </Animated.View>
-
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents="box-none">
-        <Animated.View
-          style={[
-            styles.card,
-            { marginBottom: keyboardOpen ? 12 : Math.max(insets.bottom + dockInsets.endPadding, 12) + 4, transform: [{ translateY }] },
-          ]}
-        >
-          <FrostFill radius={24} wash={0.75} />
-          <Text style={[styles.title, { color: text }]}>{t('profile.edit')}</Text>
-          {!keyboardOpen && <View style={{ height: frame ? 180 : 124, alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
-            <RingAvatar size={96} ring={streak.border} frame={frame} animated uri={profile.avatar} color={profile.avatarColor} initial={(nameV.trim() || name).slice(0, 1).toUpperCase()} />
-          </View>}
+    <PopupSheet
+      name="ProfileEdit"
+      look={look}
+      surface={theme.style === 'glass' && !skinMode.id ? (
+        <>
+          <GlassFill radius={look.radius} solid={0.8} lens={false} />
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: look.dark ? 'rgba(27,28,32,0.42)' : 'rgba(255,255,255,0.42)' }]} />
+        </>
+      ) : undefined}
+      onClose={() => { Keyboard.dismiss(); onClose(); }}
+      head={
+        <View style={styles.head}>
+          <PopTitle look={look} title={t('profile.edit')} />
+          {!keyboardOpen && (
+            <View style={[styles.avatar, { height: frame ? 180 : 124 }]}>
+              <RingAvatar size={96} ring={streak.border} frame={frame} animated uri={profile.avatar} color={profile.avatarColor} initial={(nameV.trim() || name).slice(0, 1).toUpperCase()} />
+            </View>
+          )}
+        </View>
+      }
+    >
+      {(close) => (
+        <>
           <View style={styles.row}>
-            {/* Tên */}
-            <View style={[styles.box, { flex: 1.25, borderColor: border, backgroundColor: popupFill(glassTint !== 'dark') }]}>
+            <View style={[styles.box, { flex: 1.25, borderColor: theme.colors.border, backgroundColor: look.fill }, look.edge]}>
               <TextInput
+                accessibilityLabel={t('profile.username')}
                 value={nameV}
                 onChangeText={(v) => setNameV(v.slice(0, NAME_MAX))}
                 placeholder={t('profile.username')}
-                placeholderTextColor={textSecondary}
+                placeholderTextColor={look.soft}
                 autoCorrect={false}
                 returnKeyType="next"
-                style={[styles.input, { color: text }]}
+                style={[styles.input, { color: look.ink }]}
               />
             </View>
-
-            {/* Hashtag: dấu # xám cố định sát trái, người dùng gõ phần còn lại */}
-            <View style={[styles.box, { flex: 1, borderColor: border, backgroundColor: popupFill(glassTint !== 'dark'), flexDirection: 'row', alignItems: 'center' }]}>
-              <Text style={[styles.hash, { color: textSecondary }]}>#</Text>
+            <View style={[styles.box, styles.tagBox, { flex: 1, borderColor: theme.colors.border, backgroundColor: look.fill }, look.edge]}>
+              <Text style={[styles.hash, { color: look.soft }]}>#</Text>
               <TextInput
+                accessibilityLabel={t('profile.hashtag')}
                 value={tagV}
                 onChangeText={(v) => setTagV(cleanTag(v))}
                 placeholder={t('profile.hashtag')}
-                placeholderTextColor={textSecondary}
+                placeholderTextColor={look.soft}
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="done"
                 onSubmitEditing={save}
-                style={[styles.input, { color: text, flex: 1, paddingLeft: 2 }]}
+                style={[styles.input, { color: look.ink, flex: 1, paddingLeft: 2 }]}
               />
             </View>
           </View>
-
-          <View style={styles.actions}>
-            <Tap kind="button" radius={20} onPress={onClose} hitSlop={8} style={styles.btn}>
-              <Text style={{ color: textSecondary, fontSize: 15, fontWeight: '700' }}>{t('common.cancel')}</Text>
-            </Tap>
-            <Tap kind="button" radius={20} onPress={save} disabled={!canSave} style={[styles.btn, styles.saveBtn, { backgroundColor: accent, opacity: canSave ? 1 : 0.4 }]}>
-              <Text style={{ color: onAccent, fontSize: 15, fontWeight: '800' }}>{t('profile.save')}</Text>
-            </Tap>
-          </View>
-        </Animated.View>
-      </KeyboardAvoidingView>
-    </View>
+          <PopButtons
+            look={look}
+            quiet={{ label: t('common.cancel'), onPress: () => close() }}
+            main={{ label: t('profile.save'), onPress: save, disabled: !canSave }}
+          />
+        </>
+      )}
+    </PopupSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { marginHorizontal: 12, borderRadius: 24, borderCurve: 'continuous', padding: 16, boxShadow: '0px 2px 4px rgba(0,0,0,0.35), 0px 14px 36px rgba(0,0,0,0.3)' },
-  title: { fontSize: 17, fontWeight: '800', marginBottom: 14 },
-  row: { flexDirection: 'row', gap: 10 },
+  head: { paddingTop: 32 },
+  avatar: { alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  row: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginTop: 16, marginBottom: 20 },
   box: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, height: 48, justifyContent: 'center' },
+  tagBox: { flexDirection: 'row', alignItems: 'center' },
   input: { fontSize: 15, fontWeight: '600', paddingVertical: 0 },
   hash: { fontSize: 15, fontWeight: '700' },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginTop: 16 },
-  btn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20 },
-  saveBtn: { paddingHorizontal: 22 },
 });

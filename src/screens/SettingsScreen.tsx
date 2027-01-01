@@ -2,7 +2,7 @@ import { skinMode, mono } from '../theme/skin';
 import { useEntered } from '../nav/SwipeBack';
 import { SplitPane } from '../components/SplitPane';
 import { getPlayerLooks, lookOf } from '../player/looks';
-import { useLabAccess } from '../data/variant';
+import { IS_DIAGNOSTICS_BUILD, useLabAccess } from '../data/variant';
 import { useScreenSize } from '../components/ScreenSize';
 import { GlassScroll } from '../components/glass/scrollContext';
 import { checkNameTag, SESSION_EXPIRED, syncProfile, updateProfile, useProfile, useProfileSyncError } from '../data/profile';
@@ -284,13 +284,13 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
     <Group label={t('settings.group.help')} color={GROUP_COLORS.pink}>
       {/* 12/12 (Tyson): the Log and the Audio log show only in RZM Lab (the closed beta); the stable app reports errors
           by itself (Sentry), so these two rows are not offered there */}
-      {lab && <Row first left={<IconTile name="document-text" />} title={t('settings.log')} hint={t('settings.logHint')} onPress={() => push({ type: 'log' })} right={<Chevron />} />}
+      {IS_DIAGNOSTICS_BUILD && <Row first left={<IconTile name="document-text" />} title={t('settings.log')} hint={t('settings.logHint')} onPress={() => push({ type: 'log' })} right={<Chevron />} />}
       {/* Audio mode's log: shares the 8D / speed engine log */}
-      {lab && <Row left={<IconTile name="pulse" />} title={t('am.logTitle')} onPress={() => Share.share({ message: fxLogText() || '(empty)' }).catch(() => {})} right={<Ionicons name="share-outline" size={18} color={textSecondary} />} />}
+      {IS_DIAGNOSTICS_BUILD && <Row left={<IconTile name="pulse" />} title={t('am.logTitle')} onPress={() => Share.share({ message: fxLogText() || '(empty)' }).catch(() => {})} right={<Ionicons name="share-outline" size={18} color={textSecondary} />} />}
       {/* Only the admin account sees this (the server also refuses everyone else) */}
-      {isAdmin && <Row first={!lab} left={<IconTile name="shield-checkmark" />} title="Admin" hint="Devices, health, logs" onPress={() => push({ type: 'admin' })} right={<Chevron />} />}
+      {isAdmin && <Row first={!IS_DIAGNOSTICS_BUILD} left={<IconTile name="shield-checkmark" />} title="Admin" hint="Devices, health, logs" onPress={() => push({ type: 'admin' })} right={<Chevron />} />}
       {/* Tap to share / copy it (handy when reporting a bug) */}
-      <Row first={!lab && !isAdmin} left={<IconTile name="information-circle" />} title={t('settings.version')} hint={versionText || '…'} onPress={() => versionText && Share.share({ message: `RZM ${versionText}` }).catch(() => {})} />
+      <Row first={!IS_DIAGNOSTICS_BUILD && !isAdmin} left={<IconTile name="information-circle" />} title={t('settings.version')} hint={versionText || '…'} onPress={() => versionText && Share.share({ message: `RZM ${versionText}` }).catch(() => {})} />
       {isAndroidUpdateSupported() && <Row left={<IconTile name="cloud-download" />} title={t('apkUpdate.check')} hint={checkingUpdate ? t('apkUpdate.checking') : undefined} onPress={checkForUpdate} right={<Chevron />} />}
       <Row left={<IconTile name="code-slash" />} title="Developed by Nataa" />
     </Group>

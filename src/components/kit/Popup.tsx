@@ -196,7 +196,7 @@ export function PopGrab({ look, over }: { look: PopLook; over?: boolean }) {
 const SPRING = { damping: 30, stiffness: 260, mass: 1, overshootClamping: true };
 // head: the part the sheet can be pulled down by. children get close(then): the sheet slides away, the window goes, and
 // only then `then` runs, so a system picker or another popup never opens over a window that is still closing
-export function PopupSheet({ name, dark, look: own, hero, head, children, onClose, fixed, inline }: {
+export function PopupSheet({ name, dark, look: own, hero, head, children, onClose, fixed, inline, surface }: {
   name: string;
   dark?: boolean;
   look?: PopLook; // a screen with colours of its own (sign-in)
@@ -206,6 +206,7 @@ export function PopupSheet({ name, dark, look: own, hero, head, children, onClos
   onClose: () => void;
   fixed?: boolean; // the body scrolls by itself (a long list)
   inline?: boolean; // drawn in the page instead of in a window
+  surface?: React.ReactNode; // optional theme material behind the sheet content
 }) {
   const themed = usePopLook(dark);
   const look = own ?? themed;
@@ -266,9 +267,10 @@ export function PopupSheet({ name, dark, look: own, hero, head, children, onClos
               y.set(withSpring(0, SPRING));
             }
           }}
-          style={[styles.card, { maxHeight: max, flexShrink: 1, marginBottom: Math.max(8, insets.bottom - 26), borderRadius: look.radius, backgroundColor: look.sheet }, look.frame, land && { width: Math.min(W - 32, 520), alignSelf: 'center', marginHorizontal: 0 }, cardSt]}
+          style={[styles.card, { maxHeight: max, flexShrink: 1, marginBottom: Math.max(8, insets.bottom - 26), borderRadius: look.radius, backgroundColor: surface ? 'transparent' : look.sheet }, look.frame, land && { width: Math.min(W - 32, 520), alignSelf: 'center', marginHorizontal: 0 }, cardSt]}
         >
           <View style={{ flexShrink: 1, overflow: 'hidden', borderRadius: look.radius - (look.edge ? 2 : 0), borderCurve: 'continuous' }}>
+            {surface}
             {fixed ? (
               <>
                 <GestureDetector gesture={drag}><View collapsable={false}>{head}</View></GestureDetector>

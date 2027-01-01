@@ -15,6 +15,20 @@ function isLab(): boolean {
 }
 export const IS_LAB = isLab();
 
+// Diagnostics are limited to the separate test/Lab packages, including when the owner signs in on production.
+export function allowsDiagnostics(applicationId: string | null | undefined): boolean {
+  return applicationId === 'com.nataa.zyx.isolatedtest' || (applicationId ?? '').endsWith('.zyx.lab');
+}
+function isDiagnosticsBuild(): boolean {
+  try {
+    const A = require('expo-application') as typeof import('expo-application');
+    return allowsDiagnostics(A.applicationId);
+  } catch {
+    return false;
+  }
+}
+export const IS_DIAGNOSTICS_BUILD = isDiagnosticsBuild();
+
 
 // A Lab build remains available as before; the owner can use the same experimental UI on stable.
 export function hasLabAccess(): boolean { return IS_LAB || isOwnerAccount(currentAccount()); }
