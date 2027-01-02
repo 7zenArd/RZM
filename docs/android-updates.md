@@ -3,10 +3,12 @@
 RZM checks the latest **published, non-prerelease** GitHub release in
 `7zenArd/RZM`. The repository is public. No GitHub credential belongs in the app.
 
-The notice appears while the app is in the foreground. It opens the direct APK download
-only after the listener taps the button; the browser download and Android's
-installer remain under their control. It does not stop playback or force an
-update. This is not a push notification while the app is closed.
+The notice appears while the app is in the foreground. After the listener taps
+the button, RZM downloads the latest APK in the app and checks its size and
+SHA-256 against GitHub release metadata. Android asks the listener to confirm
+installation and may require permission to install from RZM first. This does
+not stop playback or force an update, and is not a push notification while the
+app is closed. Manual checks show a brief message when no update is available.
 
 ## Publishing a release
 

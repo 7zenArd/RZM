@@ -3,7 +3,7 @@
 export const RELEASE_REPOSITORY = '7zenArd/RZM';
 export const RELEASE_API = `https://api.github.com/repos/${RELEASE_REPOSITORY}/releases/latest`;
 
-export type AndroidRelease = { version: string; tag: string; url: string; apkUrl: string };
+export type AndroidRelease = { version: string; tag: string; url: string; apkUrl: string; size: number; sha256: string | null };
 type ReleaseResponse = { tag_name?: unknown; draft?: unknown; prerelease?: unknown; assets?: unknown };
 
 function versionParts(value: string): number[] | null {
@@ -28,9 +28,11 @@ export function parsePublishedAndroidRelease(raw: unknown): AndroidRelease | nul
   const match = /^v?(\d{1,8}\.\d{1,8}\.\d{1,8})$/.exec(data.tag_name);
   if (!match || !Array.isArray(data.assets)) return null;
   const expectedName = `RZM-v${match[1]}-arm64.apk`;
-  if (!data.assets.some((a: unknown) => !!a && typeof a === 'object' && (a as { name?: unknown }).name === expectedName && (a as { state?: unknown }).state === 'uploaded' && typeof (a as { size?: unknown }).size === 'number' && ((a as { size: number }).size > 0))) return null;
+  const asset = data.assets.find((a: unknown) => !!a && typeof a === 'object' && (a as { name?: unknown }).name === expectedName && (a as { state?: unknown }).state === 'uploaded' && typeof (a as { size?: unknown }).size === 'number' && Number.isSafeInteger((a as { size: number }).size) && ((a as { size: number }).size > 0)) as { size: number; digest?: unknown } | undefined;
+  if (!asset) return null;
+  const digest = typeof asset.digest === 'string' ? /^sha256:([a-f0-9]{64})$/i.exec(asset.digest) : null;
   // Construct this URL locally instead of opening an arbitrary URL returned by the server.
-  return { version: match[1], tag: data.tag_name, url: `https://github.com/${RELEASE_REPOSITORY}/releases/tag/${data.tag_name}`, apkUrl: `https://github.com/${RELEASE_REPOSITORY}/releases/download/${data.tag_name}/${expectedName}` };
+  return { version: match[1], tag: data.tag_name, url: `https://github.com/${RELEASE_REPOSITORY}/releases/tag/${data.tag_name}`, apkUrl: `https://github.com/${RELEASE_REPOSITORY}/releases/download/${data.tag_name}/${expectedName}`, size: asset.size, sha256: digest ? digest[1].toLowerCase() : null };
 }
 
 export function androidReleaseFromResponse(raw: unknown, installed: string): AndroidRelease | null {

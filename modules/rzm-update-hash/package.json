@@ -1,0 +1,6 @@
+{
+  "name": "rzm-update-hash",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Native checksum verification for RZM update files"
+}
