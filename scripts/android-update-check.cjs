@@ -20,6 +20,7 @@ assert.equal(release.compareReleaseVersions('1.2.0', '1.10.0'), -1);
 assert.equal(release.compareReleaseVersions('1.1.7', '1.1.7'), 0);
 assert.equal(release.compareReleaseVersions('1.1.7-beta', '1.1.7'), null);
 assert.equal(release.androidReleaseFromResponse(make('v1.1.8'), '1.1.7').version, '1.1.8');
+assert.equal(release.androidReleaseFromResponse(make('v1.2.1'), '1.1.9').version, '1.2.1', 'latest release may skip intermediate versions');
 assert.equal(release.androidReleaseFromResponse(make('v1.1.7'), '1.1.7'), null);
 assert.equal(release.parsePublishedAndroidRelease(make('v1.1.8', { draft: true })), null);
 assert.equal(release.parsePublishedAndroidRelease(make('v1.1.8', { prerelease: true })), null);
@@ -36,9 +37,10 @@ const platform = { OS: 'android' };
 const update = compile('src/data/androidUpdate.ts', { '@react-native-async-storage/async-storage': { __esModule: true, default: storage }, 'expo-application': app, 'react-native': { Platform: platform }, './androidRelease': release });
 const appState = { currentState: 'active' };
 let openedUrl = '';
+let downloadedVersion = '';
 const notice = compile('src/components/AndroidUpdateNotice.tsx', {
-  react: { createElement: (type, props, ...children) => ({ type, props: { ...props, children: children.length === 1 ? children[0] : children } }), useEffect: () => {}, useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot() },
-  'react-native': { AppState: appState, Alert: { alert: () => {} }, Linking: { openURL: async (url) => { openedUrl = url; } } },
+  react: { createElement: (type, props, ...children) => ({ type, props: { ...props, children: children.length === 1 ? children[0] : children } }), useEffect: () => {}, useState: (value) => [value, () => {}], useRef: (value) => ({ current: value }), useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot() },
+  'react-native': { AppState: appState },
   '@react-native-async-storage/async-storage': { __esModule: true, default: storage },
   '@expo/vector-icons': {},
   './kit/Popup': { PopupSheet: 'sheet', PopButtons: 'buttons', PopTitle: 'title', usePopLook: () => ({}) },
@@ -46,6 +48,12 @@ const notice = compile('src/components/AndroidUpdateNotice.tsx', {
   '../i18n': { useT: () => (key) => key },
   '../data/appGate': { useAppGate: () => ({ locked: false }) },
   '../data/androidUpdate': update,
+  '../data/androidApkDownload': {
+    canVerifyRelease: () => true,
+    createApkDownload: (item) => ({ cancel: async () => {}, run: async () => { downloadedVersion = item.version; return 'file://verified.apk'; } }),
+    openApkInstaller: async (uri) => { openedUrl = uri; },
+    UpdateCancelled: class UpdateCancelled extends Error {},
+  },
 });
 
 (async () => {
@@ -77,14 +85,20 @@ const notice = compile('src/components/AndroidUpdateNotice.tsx', {
   app.applicationId = 'other.package';
   assert.equal((await update.checkAndroidUpdate(true)).status, 'unsupported');
   app.applicationId = 'com.nataa.zyx';
+  app.nativeApplicationVersion = '1.1.9';
   const available = release.androidReleaseFromResponse(make('v1.1.8'), '1.1.7');
   assert.equal(notice.showAndroidRelease(available, (key) => key), true);
-  assert.equal(openedUrl, '', 'the download must not open without an explicit tap');
+  assert.equal(downloadedVersion, '', 'the download must not start without an explicit tap');
   assert.equal(notice.showAndroidRelease(available, (key) => key), false, 'duplicate notices must not open');
-  const sheet = notice.AndroidUpdateNotice();
+  const wrapper = notice.AndroidUpdateNotice();
+  const sheet = wrapper.type(wrapper.props);
   const buttons = sheet.props.children((afterClose) => { sheet.props.onClose(); if (afterClose) afterClose(); });
+  global.fetch = async () => ({ ok: true, json: async () => make('v1.2.1') });
   buttons.props.main.onPress();
-  assert.equal(openedUrl, available.apkUrl, 'download opens only the constructed official APK URL');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(downloadedVersion, '1.2.1', 'a stale notice must download the latest published release');
+  assert.equal(openedUrl, 'file://verified.apk', 'installer opens only after download returns a verified file');
+  sheet.props.onClose();
   appState.currentState = 'background';
   assert.equal(notice.showAndroidRelease(available, (key) => key), false, 'no update dialog in the background');
   console.log('Android update comparison, safety, cache and offline checks passed');

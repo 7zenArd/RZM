@@ -274,7 +274,7 @@ export function SettingsScreen({ asPage = false }: { asPage?: boolean }) {
     try {
       const result = await checkAndroidUpdate(true);
       if (result.status === 'available') showAndroidRelease(result.release, t);
-      else Alert.alert(t('apkUpdate.check'), t(result.status === 'current' ? 'apkUpdate.current' : result.status === 'unsupported' ? 'apkUpdate.unsupported' : 'apkUpdate.unavailable'));
+      else sheet.toast(t(result.status === 'current' ? 'apkUpdate.current' : result.status === 'unsupported' ? 'apkUpdate.unsupported' : 'apkUpdate.unavailable'));
     } finally {
       checkingUpdateRef.current = false;
       setCheckingUpdate(false);
